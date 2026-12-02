@@ -1,0 +1,14 @@
+# Preserve prebuilt engine & data assets byte-for-byte (keeps S3 MD5/ETag identical across OSes)
+public/engine/** -text
+public/data/** -text
+public/COPYING-Stockfish.txt -text
+
+# Binary assets
+*.wasm binary
+*.bin binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.woff2 binary

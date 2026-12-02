@@ -1,0 +1,28 @@
+# Secrets & local S3 sync state
+.env
+.env.*
+!.env.example
+.s3sync.json
+.s3sync.json.tmp
+.s3sync-tmp/
+
+# Node / Vite
+node_modules/
+dist/
+coverage/
+*.local
+
+# Python / ML scratch
+__pycache__/
+*.py[cod]
+.venv/
+.venv-ml/
+venv/
+tools/assets/
+
+# Editors & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
