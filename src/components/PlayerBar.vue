@@ -61,11 +61,6 @@ function fmtClock(s: number): string {
     : `${m}:${String(sec).padStart(2, '0')}`;
 }
 
-const accValue = computed(() => {
-  const a = store.accuracy;
-  return a ? a[props.color] : null;
-});
-
 const isActiveTurn = computed(() => {
   if (!activeFen.value) return false;
   return activeFen.value.split(' ')[1] === props.color;
@@ -75,7 +70,7 @@ const capturedColor = computed(() => (props.color === 'w' ? 'b' : 'w'));
 </script>
 
 <template>
-  <div class="flex items-center gap-2 min-h-[32px] min-w-0 text-[13.5px]">
+  <div class="flex items-center gap-2 min-h-[32px] min-w-0 pl-1 text-[13.5px]">
     <span
       class="w-3.5 h-3.5 rounded-[3px] border shrink-0 transition-shadow"
       :class="isActiveTurn ? 'ring-2 ring-[var(--accent)] ring-offset-1 ring-offset-[var(--bg)]' : ''"
@@ -103,17 +98,6 @@ const capturedColor = computed(() => (props.color === 'w' ? 'b' : 'w'));
     </span>
 
     <span class="flex-1" />
-
-    <!-- Always-visible accuracy pill (Bug #3!) -->
-    <button
-      v-if="accValue != null"
-      type="button"
-      class="px-2 py-0.5 rounded-md text-[12px] font-mono-code font-bold bg-[var(--accent-soft)] text-[var(--accent)] hover:opacity-85 transition shrink-0"
-      :title="store.t.review.accuracy"
-      @click="store.activeTab = 'review'"
-    >
-      {{ accValue.toFixed(1) }}%
-    </button>
 
     <span
       v-if="clock != null"

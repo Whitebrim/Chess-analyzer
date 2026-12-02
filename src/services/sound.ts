@@ -125,10 +125,6 @@ export function playSound(event: SoundEvent, enabled: boolean): void {
     case 'capture':
       trigger('capture', 0.56);
       break;
-    case 'castle':
-      trigger('move', 0.52, 0);
-      trigger('move', 0.44, 0.085);
-      break;
     case 'check':
       trigger('capture', 0.48);
       break;
@@ -136,6 +132,7 @@ export function playSound(event: SoundEvent, enabled: boolean): void {
       trigger('move', 0.5, 0);
       trigger('notify', 0.25, 0.08);
       break;
+    case 'castle':
     case 'promote':
     case 'move':
     default:
