@@ -66,20 +66,20 @@ function currentPresetNote() {
       role="dialog"
       aria-modal="true"
     >
-      <div class="sticky top-0 z-10 bg-[var(--bg)] px-4 py-3.5 border-b border-[var(--line)] flex items-center justify-between">
-        <h2 class="m-0 font-display font-bold text-[16px]">{{ store.t.settings.title }}</h2>
+      <div class="sticky top-0 z-10 bg-[var(--bg)] px-5 py-3.5 border-b border-[var(--line)] flex items-center justify-between">
+        <h2 class="font-display font-bold text-[16px]">{{ store.t.settings.title }}</h2>
         <button
           type="button"
-          class="w-9 h-9 rounded-lg grid place-items-center bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--accent)]"
+          class="w-9 h-9 rounded-lg grid place-items-center bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--accent)] transition"
           @click="store.settingsModalOpen = false"
         >
           <X class="w-4 h-4" />
         </button>
       </div>
 
-      <div class="p-4 space-y-5">
-        <!-- Language (Bug #5) -->
-        <section class="space-y-2">
+      <div class="p-5 flex flex-col gap-6">
+        <!-- Language (only here in Settings!) -->
+        <section class="flex flex-col gap-2">
           <div class="text-[13px] font-semibold">{{ store.t.settings.language }}</div>
           <div class="grid grid-cols-3 rounded-[9px] border border-[var(--line)] overflow-hidden bg-[var(--surface)]">
             <button
@@ -96,8 +96,8 @@ function currentPresetNote() {
         </section>
 
         <!-- Theme & Board -->
-        <section class="pt-4 border-t border-[var(--line)] space-y-3.5">
-          <div class="space-y-2">
+        <section class="pt-5 border-t border-[var(--line)] flex flex-col gap-4">
+          <div class="flex flex-col gap-2">
             <div class="text-[13px] font-semibold">{{ store.t.settings.theme }}</div>
             <div class="grid grid-cols-3 rounded-[9px] border border-[var(--line)] overflow-hidden bg-[var(--surface)]">
               <button
@@ -113,15 +113,15 @@ function currentPresetNote() {
             </div>
           </div>
 
-          <div class="space-y-2">
+          <div class="flex flex-col gap-2">
             <div class="text-[13px] font-semibold">{{ store.t.settings.boardTheme }}</div>
             <div class="grid grid-cols-4 gap-2">
               <button
                 v-for="opt in boardOptions"
                 :key="opt.value"
                 type="button"
-                class="p-2 rounded-[9px] border bg-[var(--surface)] flex flex-col items-center gap-1.5 text-[12px] font-semibold transition"
-                :class="store.settings.boardTheme === opt.value ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]' : 'border-[var(--line)]'"
+                class="p-2.5 rounded-[9px] border bg-[var(--surface)] flex flex-col items-center gap-1.5 text-[12px] font-semibold transition"
+                :class="store.settings.boardTheme === opt.value ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]' : 'border-[var(--line)] hover:border-[var(--accent)]'"
                 @click="store.updateSetting('boardTheme', opt.value)"
               >
                 <span class="w-8 h-5 rounded overflow-hidden grid grid-cols-2 border border-black/15">
@@ -133,7 +133,7 @@ function currentPresetNote() {
             </div>
           </div>
 
-          <div class="space-y-2">
+          <div class="flex flex-col gap-2">
             <div class="text-[13px] font-semibold">{{ store.t.settings.pieceStyle }}</div>
             <div class="grid grid-cols-2 rounded-[9px] border border-[var(--line)] overflow-hidden bg-[var(--surface)]">
               <button
@@ -149,7 +149,7 @@ function currentPresetNote() {
             </div>
           </div>
 
-          <div class="space-y-2 pt-1">
+          <div class="flex flex-col gap-2.5 pt-1">
             <label class="flex items-center gap-2.5 text-[13.5px] cursor-pointer">
               <input
                 type="checkbox"
@@ -172,8 +172,8 @@ function currentPresetNote() {
         </section>
 
         <!-- Engine & Depth -->
-        <section class="pt-4 border-t border-[var(--line)] space-y-3.5">
-          <div class="space-y-2">
+        <section class="pt-5 border-t border-[var(--line)] flex flex-col gap-4">
+          <div class="flex flex-col gap-2">
             <div class="text-[13px] font-semibold">{{ store.t.settings.engineTitle }}</div>
             <div class="grid grid-cols-2 rounded-[9px] border border-[var(--line)] overflow-hidden bg-[var(--surface)]">
               <button
@@ -187,7 +187,7 @@ function currentPresetNote() {
                 {{ opt.label() }}
               </button>
             </div>
-            <p class="m-0 text-[12px] text-[var(--muted)]">
+            <p class="text-[12.5px] leading-relaxed text-[var(--muted)]">
               {{ store.t.settings.engineNote }}
               <button
                 v-if="store.engineCache && store.settings.engine !== 'full'"
@@ -198,18 +198,18 @@ function currentPresetNote() {
                 {{ store.t.settings.dropCache }} ({{ Math.round(store.engineCache.size / 1e6) }} {{ store.t.settings.mb }})
               </button>
             </p>
-            <p class="m-0 text-[12px] text-[var(--muted)]">
-              {{ store.t.settings.engineRunning }}: <b>{{ store.engineStatusText() }}</b>
+            <p class="text-[12.5px] text-[var(--muted)]">
+              {{ store.t.settings.engineRunning }}: <b class="text-[var(--ink)]">{{ store.engineStatusText() }}</b>
             </p>
             <p
               v-if="store.engineState.fellBack && store.settings.engine === 'full' && store.engineState.kind !== 'full'"
-              class="m-0 text-[12px] text-[var(--warn)]"
+              class="text-[12.5px] text-[var(--warn)]"
             >
               {{ store.t.settings.engineFellBack }}
             </p>
           </div>
 
-          <div class="space-y-2">
+          <div class="flex flex-col gap-2">
             <div class="text-[13px] font-semibold">{{ store.t.settings.depthTitle }}</div>
             <div class="grid grid-cols-3 rounded-[9px] border border-[var(--line)] overflow-hidden bg-[var(--surface)]">
               <button
@@ -223,22 +223,25 @@ function currentPresetNote() {
                 {{ opt.label() }}
               </button>
             </div>
-            <p class="m-0 text-[12px] text-[var(--muted)]">{{ currentPresetNote() }} {{ store.t.settings.depthHint }}</p>
-            <button
-              v-if="store.gameNodes.length"
-              type="button"
-              class="px-3 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--accent)] text-[12.5px] font-semibold inline-flex items-center gap-1.5"
-              @click="store.reanalyzeCurrentGame(); store.settingsModalOpen = false"
-            >
-              <RefreshCw class="w-3.5 h-3.5" />
-              <span>{{ store.t.settings.reanalyzeBtn }}</span>
-            </button>
+            <p class="text-[12.5px] leading-relaxed text-[var(--muted)]">
+              {{ currentPresetNote() }} {{ store.t.settings.depthHint }}
+            </p>
+            <div v-if="store.gameNodes.length">
+              <button
+                type="button"
+                class="px-3.5 py-2 rounded-lg bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--accent)] text-[12.5px] font-semibold inline-flex items-center gap-1.5 transition"
+                @click="store.reanalyzeCurrentGame(); store.settingsModalOpen = false"
+              >
+                <RefreshCw class="w-3.5 h-3.5" />
+                <span>{{ store.t.settings.reanalyzeBtn }}</span>
+              </button>
+            </div>
           </div>
         </section>
 
         <!-- Nickname & Export -->
-        <section class="pt-4 border-t border-[var(--line)] space-y-3">
-          <div class="space-y-1.5">
+        <section class="pt-5 border-t border-[var(--line)] flex flex-col gap-3.5">
+          <div class="flex flex-col gap-1.5">
             <label class="block text-[13px] font-semibold" for="nick-field">{{ store.t.settings.nickLabel }}</label>
             <input
               id="nick-field"
@@ -250,13 +253,13 @@ function currentPresetNote() {
               class="w-full rounded-[9px] bg-[var(--surface)] border border-[var(--line)] px-3 py-2 text-[14px] focus:outline-none focus:border-[var(--accent)]"
               @change="store.updateSetting('nick', ($event.target as HTMLInputElement).value.trim())"
             />
-            <p class="m-0 text-[12px] text-[var(--muted)]">{{ store.t.settings.nickHint }}</p>
+            <p class="text-[12.5px] text-[var(--muted)]">{{ store.t.settings.nickHint }}</p>
           </div>
 
-          <div class="pt-2 flex flex-wrap gap-2">
+          <div class="flex flex-wrap gap-2 pt-1">
             <button
               type="button"
-              class="px-3 py-2 rounded-lg bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--accent)] text-[13px] font-semibold inline-flex items-center gap-1.5"
+              class="px-3.5 py-2 rounded-lg bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--accent)] text-[13px] font-semibold inline-flex items-center gap-1.5 transition"
               @click="store.copyFullPgn()"
             >
               <Copy class="w-3.5 h-3.5" />

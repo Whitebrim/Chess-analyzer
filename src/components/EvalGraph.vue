@@ -100,7 +100,7 @@ function onMouseMove(e: MouseEvent) {
   <div
     v-if="data"
     ref="wrapEl"
-    class="relative rounded-[9px] border border-[var(--line)] overflow-hidden cursor-pointer select-none bg-[var(--surface)]"
+    class="relative shrink-0 rounded-xl border border-[var(--line)] overflow-hidden cursor-pointer select-none bg-[var(--surface)]"
     @click="onClick"
     @mousemove="onMouseMove"
     @mouseleave="hoverIdx = null"

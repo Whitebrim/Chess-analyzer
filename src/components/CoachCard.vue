@@ -1,7 +1,18 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { Chess } from 'chess.js';
-import { Play, Sparkles, Star, RotateCcw, ArrowLeft, Trash2, Pause, ChevronLeft, ChevronRight, Plus } from 'lucide-vue-next';
+import {
+  Play,
+  Sparkles,
+  Star,
+  RotateCcw,
+  ArrowLeft,
+  Trash2,
+  Pause,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+} from 'lucide-vue-next';
 import { generateCommentary } from '../core/commentary';
 import { openingAt, openingLabel } from '../core/openings';
 import { fmtEvalWhite, uciToMove, whiteCp, winPct } from '../core/utils';
@@ -129,8 +140,8 @@ const playbackTitle = computed(() => {
 </script>
 
 <template>
-  <div class="rounded-[10px] bg-[var(--surface)] border border-[var(--line)] p-3.5 space-y-2.5">
-    <!-- Active Animated Playback Banner ("Show Punishment" / "Show Idea" / "Show Best") -->
+  <div class="rounded-xl bg-[var(--surface)] border border-[var(--line)] p-4 flex flex-col gap-3">
+    <!-- Active Animated Playback Banner -->
     <template v-if="store.playback">
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-2 min-w-0">
@@ -164,13 +175,12 @@ const playbackTitle = computed(() => {
         <span>{{ store.t.coach.playbackComputing }}</span>
       </div>
       <template v-else>
-        <!-- Step chips -->
-        <div class="flex flex-wrap gap-1 font-mono-code text-[12.5px]">
+        <div class="flex flex-wrap gap-1.5 font-mono-code text-[12.5px]">
           <button
             v-for="(st, i) in store.playback.steps"
             :key="i"
             type="button"
-            class="px-1.5 py-0.5 rounded transition"
+            class="px-2 py-0.5 rounded-md transition"
             :class="
               store.playback.index === i + 1
                 ? 'bg-[var(--accent)] text-[var(--on-accent)] font-bold'
@@ -188,7 +198,7 @@ const playbackTitle = computed(() => {
         <div class="flex items-center gap-1.5 pt-0.5">
           <button
             type="button"
-            class="px-2.5 py-1.5 rounded-lg bg-[var(--surface-2)] border border-[var(--line)] disabled:opacity-40"
+            class="px-2.5 py-1.5 rounded-lg bg-[var(--surface-2)] border border-[var(--line)] hover:border-[var(--accent)] disabled:opacity-40 transition"
             :disabled="store.playback.index <= 0"
             @click="store.stepPlayback(-1)"
           >
@@ -196,7 +206,7 @@ const playbackTitle = computed(() => {
           </button>
           <button
             type="button"
-            class="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--on-accent)] font-semibold text-[12.5px] inline-flex items-center gap-1.5"
+            class="px-3.5 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--on-accent)] font-semibold text-[12.5px] inline-flex items-center gap-1.5 transition"
             @click="store.togglePlaybackPlay()"
           >
             <Pause v-if="store.playback.playing" class="w-3.5 h-3.5" />
@@ -204,7 +214,7 @@ const playbackTitle = computed(() => {
           </button>
           <button
             type="button"
-            class="px-2.5 py-1.5 rounded-lg bg-[var(--surface-2)] border border-[var(--line)] disabled:opacity-40"
+            class="px-2.5 py-1.5 rounded-lg bg-[var(--surface-2)] border border-[var(--line)] hover:border-[var(--accent)] disabled:opacity-40 transition"
             :disabled="store.playback.index >= store.playback.steps.length"
             @click="store.stepPlayback(1)"
           >
@@ -212,7 +222,7 @@ const playbackTitle = computed(() => {
           </button>
           <button
             type="button"
-            class="ml-auto px-2.5 py-1.5 rounded-lg text-[12px] font-semibold bg-[var(--surface-2)] border border-[var(--line)] hover:border-[var(--accent)] inline-flex items-center gap-1"
+            class="ml-auto px-2.5 py-1.5 rounded-lg text-[12px] font-semibold bg-[var(--surface-2)] border border-[var(--line)] hover:border-[var(--accent)] inline-flex items-center gap-1 transition"
             @click="store.commitPlaybackToTree()"
           >
             <Plus class="w-3.5 h-3.5" />
@@ -230,14 +240,14 @@ const playbackTitle = computed(() => {
         </span>
         <span class="font-semibold text-[15px]">{{ store.t.coach.yourMove }}</span>
       </div>
-      <p class="m-0 text-[13.5px] text-[var(--ink)]">
+      <p class="text-[13.5px] leading-relaxed">
         {{ store.t.coach.retryPrompt }}
         <span class="font-mono-code font-bold">{{ movePrefix(store.retryOriginal) }}{{ store.retryOriginal.san }}</span>.
       </p>
       <div>
         <button
           type="button"
-          class="px-3 py-1.5 rounded-lg text-[13px] font-semibold border border-[var(--line)] hover:bg-[var(--surface-2)]"
+          class="px-3 py-1.5 rounded-lg text-[13px] font-semibold border border-[var(--line)] hover:bg-[var(--surface-2)] transition"
           @click="store.cancelRetry()"
         >
           {{ store.t.coach.cancel }}
@@ -245,28 +255,30 @@ const playbackTitle = computed(() => {
       </div>
     </template>
 
-    <!-- Root position (no move played yet) -->
+    <!-- Root position -->
     <template v-else-if="!node || !node.parent">
-      <p v-if="!store.gameNodes.length" class="m-0 text-[13.5px] text-[var(--muted)]">
+      <p v-if="!store.gameNodes.length" class="text-[13.5px] leading-relaxed text-[var(--muted)]">
         {{ store.t.review.freeBoardIntro }}
       </p>
-      <div v-else class="space-y-2">
-        <p class="m-0 text-[13.5px]">
+      <div v-else class="flex flex-col gap-3">
+        <p class="text-[13.5px] leading-relaxed">
           <RichText v-if="store.summaryText" :text="store.summaryText" />
-          <span v-else class="text-[var(--muted)]">{{ store.t.review.analyzingProgress }}: {{ store.reviewDone }}/{{ store.reviewTotal }}</span>
+          <span v-else class="text-[var(--muted)]">
+            {{ store.t.review.analyzingProgress }}: {{ store.reviewDone }}/{{ store.reviewTotal }}
+          </span>
         </p>
         <div class="flex flex-wrap gap-2">
           <button
             type="button"
-            class="px-3 py-1.5 rounded-lg text-[13px] font-semibold bg-[var(--accent)] text-[var(--on-accent)] inline-flex items-center gap-1.5"
+            class="px-3.5 py-1.5 rounded-lg text-[13px] font-semibold bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--on-accent)] inline-flex items-center gap-1.5 transition"
             @click="store.startGuidedReview()"
           >
-            <Play class="w-3.5 h-3.5" />
+            <Play class="w-3.5 h-3.5 fill-current" />
             <span>{{ store.t.review.startGuided }}</span>
           </button>
           <button
             type="button"
-            class="px-3 py-1.5 rounded-lg text-[13px] font-semibold bg-[var(--surface-2)] border border-[var(--line)]"
+            class="px-3.5 py-1.5 rounded-lg text-[13px] font-semibold bg-[var(--surface-2)] border border-[var(--line)] hover:border-[var(--accent)] transition"
             @click="store.activeTab = 'review'"
           >
             {{ store.t.tabs.review }}
@@ -304,8 +316,11 @@ const playbackTitle = computed(() => {
           {{ evalInfo.text }}
         </span>
       </div>
-      <p class="m-0 text-[13px] text-[var(--muted)] flex items-center gap-2">
-        <span v-if="store.engineState.ready && !store.engineState.failed" class="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse-dot" />
+      <p class="text-[13.5px] text-[var(--muted)] flex items-center gap-2">
+        <span
+          v-if="store.engineState.ready && !store.engineState.failed"
+          class="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse-dot"
+        />
         <span>
           {{
             store.engineState.failed
@@ -316,18 +331,18 @@ const playbackTitle = computed(() => {
           }}
         </span>
       </p>
-      <div v-if="isVariation || isFreeMove" class="flex flex-wrap gap-2 pt-0.5">
+      <div v-if="isVariation || isFreeMove" class="flex flex-wrap gap-2">
         <button
           v-if="isVariation"
           type="button"
-          class="px-2.5 py-1 rounded-lg text-[12.5px] font-semibold border border-[var(--line)] inline-flex items-center gap-1"
+          class="px-2.5 py-1.5 rounded-lg text-[12.5px] font-semibold bg-[var(--surface-2)] border border-[var(--line)] hover:border-[var(--accent)] inline-flex items-center gap-1 transition"
           @click="store.jumpToGameMainline()"
         >
           <ArrowLeft class="w-3.5 h-3.5" /> {{ store.t.coach.backToGame }}
         </button>
         <button
           type="button"
-          class="px-2.5 py-1 rounded-lg text-[12.5px] font-semibold border border-[var(--line)] text-[var(--warn)] inline-flex items-center gap-1"
+          class="px-2.5 py-1.5 rounded-lg text-[12.5px] font-semibold bg-[var(--surface-2)] border border-[var(--line)] text-[var(--warn)] inline-flex items-center gap-1 transition"
           @click="store.deleteBranch(node)"
         >
           <Trash2 class="w-3.5 h-3.5" /> {{ store.t.coach.deleteFromHere }}
@@ -369,28 +384,28 @@ const playbackTitle = computed(() => {
         </span>
       </div>
 
-      <p v-if="commentary" class="m-0 text-[13.5px] leading-relaxed">
+      <p v-if="commentary" class="text-[13.5px] leading-relaxed">
         <RichText :text="commentary.text" />
       </p>
 
-      <p v-if="bookOpening" class="m-0 text-[12.5px] text-[var(--muted)] flex items-baseline gap-1.5">
+      <p v-if="bookOpening" class="text-[12.5px] text-[var(--muted)] flex items-baseline gap-1.5">
         <span class="font-mono-code font-bold text-[11px] cls-text-book">{{ bookOpening.eco }}</span>
         <span>{{ openingLabel(bookOpening, store.lang) }}</span>
       </p>
 
-      <p v-if="node.comment" class="m-0 text-[12.5px] text-[var(--muted)] border-l-2 border-[var(--line)] pl-2.5">
+      <p v-if="node.comment" class="text-[12.5px] text-[var(--muted)] border-l-2 border-[var(--line)] pl-2.5">
         {{ node.comment }}
       </p>
 
-      <!-- Action buttons: Show Punishment / Show Idea / Show Best / Retry -->
+      <!-- Action buttons -->
       <div
         v-if="canShowPunishment || canShowIdea || canShowBest || canRetry || isVariation || isFreeMove"
-        class="flex flex-wrap gap-1.5 pt-0.5"
+        class="flex flex-wrap gap-2"
       >
         <button
           v-if="canShowPunishment"
           type="button"
-          class="px-2.5 py-1.5 rounded-lg text-[12.5px] font-semibold text-white inline-flex items-center gap-1.5 hover:opacity-90 transition shadow-xs"
+          class="px-3 py-1.5 rounded-lg text-[12.5px] font-semibold text-white inline-flex items-center gap-1.5 hover:opacity-90 transition shadow-xs"
           style="background: var(--c-blunder)"
           @click="store.startPlayback('punishment')"
         >
@@ -401,7 +416,7 @@ const playbackTitle = computed(() => {
         <button
           v-if="canShowIdea"
           type="button"
-          class="px-2.5 py-1.5 rounded-lg text-[12.5px] font-semibold text-white inline-flex items-center gap-1.5 hover:opacity-90 transition shadow-xs"
+          class="px-3 py-1.5 rounded-lg text-[12.5px] font-semibold text-white inline-flex items-center gap-1.5 hover:opacity-90 transition shadow-xs"
           style="background: var(--c-brilliant)"
           @click="store.startPlayback('idea')"
         >
@@ -412,7 +427,7 @@ const playbackTitle = computed(() => {
         <button
           v-if="canShowBest"
           type="button"
-          class="px-2.5 py-1.5 rounded-lg text-[12.5px] font-semibold bg-[var(--accent-soft)] text-[var(--accent)] inline-flex items-center gap-1.5 hover:opacity-85 transition"
+          class="px-3 py-1.5 rounded-lg text-[12.5px] font-semibold bg-[var(--accent-soft)] text-[var(--accent)] inline-flex items-center gap-1.5 hover:opacity-85 transition"
           @click="store.startPlayback('best')"
         >
           <Star class="w-3.5 h-3.5" />
@@ -422,7 +437,7 @@ const playbackTitle = computed(() => {
         <button
           v-if="canRetry"
           type="button"
-          class="px-2.5 py-1.5 rounded-lg text-[12.5px] font-semibold bg-[var(--surface-2)] border border-[var(--line)] hover:border-[var(--accent)] inline-flex items-center gap-1.5 transition"
+          class="px-3 py-1.5 rounded-lg text-[12.5px] font-semibold bg-[var(--surface-2)] border border-[var(--line)] hover:border-[var(--accent)] inline-flex items-center gap-1.5 transition"
           @click="store.startRetry()"
         >
           <RotateCcw class="w-3.5 h-3.5" />
@@ -432,7 +447,7 @@ const playbackTitle = computed(() => {
         <button
           v-if="isVariation"
           type="button"
-          class="px-2.5 py-1.5 rounded-lg text-[12.5px] font-semibold bg-[var(--surface-2)] border border-[var(--line)] inline-flex items-center gap-1"
+          class="px-3 py-1.5 rounded-lg text-[12.5px] font-semibold bg-[var(--surface-2)] border border-[var(--line)] hover:border-[var(--accent)] inline-flex items-center gap-1 transition"
           @click="store.jumpToGameMainline()"
         >
           <ArrowLeft class="w-3.5 h-3.5" />
@@ -442,7 +457,7 @@ const playbackTitle = computed(() => {
         <button
           v-if="isVariation || isFreeMove"
           type="button"
-          class="px-2.5 py-1.5 rounded-lg text-[12.5px] font-semibold bg-[var(--surface-2)] border border-[var(--line)] text-[var(--warn)] inline-flex items-center gap-1"
+          class="px-3 py-1.5 rounded-lg text-[12.5px] font-semibold bg-[var(--surface-2)] border border-[var(--line)] text-[var(--warn)] inline-flex items-center gap-1 transition"
           @click="store.deleteBranch(node)"
         >
           <Trash2 class="w-3.5 h-3.5" />
@@ -451,14 +466,18 @@ const playbackTitle = computed(() => {
       </div>
 
       <!-- Clickable Best PV line -->
-      <div v-if="bestLineButtons.length" class="pt-2 border-t border-[var(--line)] space-y-1">
-        <div class="text-[10.5px] font-mono-code font-semibold uppercase tracking-wider text-[var(--muted)]">
+      <div v-if="bestLineButtons.length" class="pt-3 border-t border-[var(--line)] flex flex-col gap-1.5">
+        <div class="text-[11px] font-mono-code font-semibold uppercase tracking-wider text-[var(--muted)]">
           <template v-if="review.best.uci === node.uci">{{ store.t.coach.engineLine }}</template>
           <template v-else>
             {{ store.t.coach.betterWas }}
-            <span class="text-[var(--ink)] normal-case tracking-normal font-bold ml-1">
+            <button
+              type="button"
+              class="text-[var(--accent)] hover:underline normal-case tracking-normal font-bold ml-1"
+              @click="store.playPvLine(node.parent!.fen, review.best.pv, 0)"
+            >
               {{ movePrefix(node) }}{{ review.best.san }}
-            </span>
+            </button>
           </template>
         </div>
         <div class="flex flex-wrap items-baseline gap-x-0.5 gap-y-0.5">
@@ -468,7 +487,7 @@ const playbackTitle = computed(() => {
             </span>
             <button
               type="button"
-              class="px-1 py-0.5 rounded font-mono-code font-bold text-[12.5px] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] inline-flex items-baseline transition"
+              class="px-1.5 py-0.5 rounded font-mono-code font-bold text-[12.5px] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] inline-flex items-baseline transition"
               @click="store.playPvLine(node.parent!.fen, review.best.pv, item.idx)"
             >
               <img

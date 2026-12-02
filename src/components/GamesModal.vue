@@ -77,48 +77,49 @@ function fmtResult(r: string): string {
       role="dialog"
       aria-modal="true"
     >
-      <div class="sticky top-0 z-10 bg-[var(--bg)] px-4 py-3.5 border-b border-[var(--line)] flex items-center justify-between">
-        <h2 class="m-0 font-display font-bold text-[16px]">{{ store.t.games.title }}</h2>
+      <div class="sticky top-0 z-10 bg-[var(--bg)] px-5 py-3.5 border-b border-[var(--line)] flex items-center justify-between">
+        <h2 class="font-display font-bold text-[16px]">{{ store.t.games.title }}</h2>
         <button
           type="button"
-          class="w-9 h-9 rounded-lg grid place-items-center bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--accent)]"
+          class="w-9 h-9 rounded-lg grid place-items-center bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--accent)] transition"
           @click="close"
         >
           <X class="w-4 h-4" />
         </button>
       </div>
 
-      <div class="p-4 space-y-5">
+      <div class="p-5 flex flex-col gap-6">
         <!-- Import Section -->
-        <section class="space-y-2.5">
-          <h3 class="m-0 text-[11px] font-mono-code font-semibold uppercase tracking-wider text-[var(--muted)]">
+        <section class="flex flex-col gap-3">
+          <h3 class="text-[11px] font-mono-code font-semibold uppercase tracking-wider text-[var(--muted)]">
             {{ store.t.games.newGame }}
           </h3>
-          <label class="block text-[13px] font-semibold" for="pgn-textarea">{{ store.t.games.pgnOrFen }}</label>
-          <textarea
-            id="pgn-textarea"
-            v-model="draft"
-            rows="4"
-            spellcheck="false"
-            autocomplete="off"
-            :placeholder="store.t.games.placeholder"
-            class="w-full rounded-[9px] bg-[var(--surface)] border border-[var(--line)] px-3 py-2 font-mono-code text-[12.5px] focus:outline-none focus:border-[var(--accent)]"
-            @input="importError = ''"
-          />
+          <div class="flex flex-col gap-1.5">
+            <label class="block text-[13px] font-semibold" for="pgn-textarea">{{ store.t.games.pgnOrFen }}</label>
+            <textarea
+              id="pgn-textarea"
+              v-model="draft"
+              rows="4"
+              spellcheck="false"
+              autocomplete="off"
+              :placeholder="store.t.games.placeholder"
+              class="w-full rounded-[9px] bg-[var(--surface)] border border-[var(--line)] px-3 py-2.5 font-mono-code text-[12.5px] focus:outline-none focus:border-[var(--accent)]"
+              @input="importError = ''"
+            />
+          </div>
 
-          <p v-if="importError" class="m-0 text-[13px] font-semibold text-[var(--warn)]" role="alert">
+          <p v-if="importError" class="text-[13px] font-semibold text-[var(--warn)]" role="alert">
             {{ importError }}
           </p>
 
-          <!-- Multi-game PGN selector -->
-          <div v-if="pending.length" class="space-y-1.5">
-            <p class="m-0 text-[12.5px] text-[var(--muted)]">{{ store.t.games.multiGamePrompt(pending.length) }}</p>
-            <div class="max-h-48 overflow-y-auto thin-scroll space-y-1">
+          <div v-if="pending.length" class="flex flex-col gap-2">
+            <p class="text-[12.5px] text-[var(--muted)]">{{ store.t.games.multiGamePrompt(pending.length) }}</p>
+            <div class="max-h-48 overflow-y-auto thin-scroll flex flex-col gap-1.5">
               <button
                 v-for="(p, idx) in pending"
                 :key="idx"
                 type="button"
-                class="w-full text-left px-3 py-2 rounded-lg bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--accent)]"
+                class="w-full text-left px-3 py-2 rounded-lg bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--accent)] transition"
                 @click="pickPending(p.text)"
               >
                 <div class="font-semibold text-[13px]">{{ p.title }}</div>
@@ -130,7 +131,7 @@ function fmtResult(r: string): string {
           <div class="flex flex-wrap gap-2">
             <button
               type="button"
-              class="px-3.5 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--on-accent)] font-semibold text-[13.5px] transition"
+              class="px-4 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--on-accent)] font-semibold text-[13.5px] transition"
               @click="submitImport"
             >
               {{ store.t.games.analyzeBtn }}
@@ -167,31 +168,31 @@ function fmtResult(r: string): string {
             </button>
           </div>
 
-          <p class="m-0 text-[12px] text-[var(--muted)]">{{ store.t.games.pasteHint }}</p>
+          <p class="text-[12.5px] leading-relaxed text-[var(--muted)]">{{ store.t.games.pasteHint }}</p>
         </section>
 
         <!-- Library Section -->
-        <section class="pt-4 border-t border-[var(--line)] space-y-2.5">
-          <h3 class="m-0 text-[11px] font-mono-code font-semibold uppercase tracking-wider text-[var(--muted)]">
+        <section class="pt-5 border-t border-[var(--line)] flex flex-col gap-3">
+          <h3 class="text-[11px] font-mono-code font-semibold uppercase tracking-wider text-[var(--muted)]">
             {{ store.t.games.myGames }}
           </h3>
-          <p class="m-0 text-[12px] text-[var(--muted)]">
+          <p class="text-[12.5px] text-[var(--muted)]">
             {{ libraryStorage.kind === 'local' ? store.t.games.storageLocal : store.t.games.storageMemory }}
           </p>
 
-          <div class="space-y-1.5">
-            <p v-if="!store.library.length" class="m-0 text-[13px] text-[var(--muted)] py-1">
+          <div class="flex flex-col gap-2">
+            <p v-if="!store.library.length" class="text-[13px] text-[var(--muted)] py-1">
               {{ store.t.games.emptyLibrary }}
             </p>
 
             <div
               v-for="e in store.library"
               :key="e.id"
-              class="grid grid-cols-[minmax(0,1fr)_auto] gap-1.5 items-stretch"
+              class="grid grid-cols-[minmax(0,1fr)_auto] gap-2 items-stretch"
             >
               <button
                 type="button"
-                class="text-left px-3 py-2 rounded-[9px] bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--accent)] transition min-w-0"
+                class="text-left px-3.5 py-2.5 rounded-xl bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--accent)] transition min-w-0 flex flex-col gap-0.5"
                 @click="store.openFromLibrary(e.id)"
               >
                 <div class="font-semibold text-[13.5px] flex flex-wrap items-baseline gap-x-1.5">
@@ -215,7 +216,7 @@ function fmtResult(r: string): string {
               <button
                 v-if="confirmDel === e.id"
                 type="button"
-                class="px-2.5 rounded-[9px] bg-[var(--surface)] border border-[var(--warn)] text-[var(--warn)] font-semibold text-[12.5px]"
+                class="px-3 rounded-xl bg-[var(--surface)] border border-[var(--warn)] text-[var(--warn)] font-semibold text-[12.5px]"
                 @click="store.deleteFromLibrary(e.id); confirmDel = null"
               >
                 {{ store.t.games.deleteConfirm }}
@@ -223,7 +224,7 @@ function fmtResult(r: string): string {
               <button
                 v-else
                 type="button"
-                class="w-10 rounded-[9px] bg-[var(--surface)] border border-[var(--line)] text-[var(--muted)] hover:text-[var(--warn)] hover:border-[var(--warn)] grid place-items-center transition"
+                class="w-10 rounded-xl bg-[var(--surface)] border border-[var(--line)] text-[var(--muted)] hover:text-[var(--warn)] hover:border-[var(--warn)] grid place-items-center transition"
                 :aria-label="store.t.games.deleteLabel"
                 @click="confirmDel = e.id"
               >
@@ -234,7 +235,7 @@ function fmtResult(r: string): string {
             <!-- Sample game -->
             <button
               type="button"
-              class="w-full text-left px-3 py-2 rounded-[9px] bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--accent)] transition"
+              class="w-full text-left px-3.5 py-2.5 rounded-xl bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--accent)] transition flex flex-col gap-0.5"
               @click="store.loadSample()"
             >
               <div class="font-semibold text-[13.5px] flex flex-wrap items-baseline gap-x-1.5">

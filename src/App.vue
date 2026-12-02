@@ -63,10 +63,6 @@ const analyzingPct = computed(() => {
   return Math.round((store.reviewDone / store.reviewTotal) * 100);
 });
 
-function toggleLangQuick() {
-  store.updateSetting('lang', store.lang === 'ru' ? 'en' : 'ru');
-}
-
 function imageFromTransfer(list: DataTransferItemList | FileList | null | undefined): File | null {
   if (!list) return null;
   for (let i = 0; i < list.length; i++) {
@@ -160,66 +156,54 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <!-- Desktop 100vh Variant 1 shell; Mobile vertical with sticky board + bottom nav -->
+  <!-- Unified centered container: header & controls stay aligned with content width -->
   <div class="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col bg-[var(--bg)] text-[var(--ink)]">
-    <!-- Compact Top Bar -->
-    <header class="h-12 shrink-0 border-b border-[var(--line)] bg-[var(--surface)] px-3 sm:px-5 flex items-center justify-between gap-3 z-30">
-      <div class="flex items-center gap-2.5 min-w-0">
-        <span class="font-display font-bold text-[14px] sm:text-[15px] tracking-tight shrink-0 text-[var(--accent)]">
-          {{ store.t.appName }}
-        </span>
-        <span class="hidden md:inline text-[var(--line)]">|</span>
-        <div class="hidden sm:flex items-baseline gap-2 min-w-0">
-          <span class="font-semibold text-[13.5px] truncate">{{ headerTitle }}</span>
-          <span v-if="headerMeta" class="hidden xl:inline text-[12px] text-[var(--muted)] truncate">
-            · {{ headerMeta }}
+    <!-- Compact Top Bar aligned pixel-perfect to the exact same content width -->
+    <header class="h-13 shrink-0 border-b border-[var(--line)] bg-[var(--surface)] z-30">
+      <div class="h-full w-full max-w-[640px] lg:w-[var(--stage-w)] lg:max-w-none mx-auto px-3 sm:px-5 lg:px-0 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3 min-w-0">
+          <span class="font-display font-bold text-[14px] sm:text-[15px] tracking-tight shrink-0 text-[var(--accent)]">
+            {{ store.t.appName }}
           </span>
+          <span class="hidden sm:inline text-[var(--line)]">|</span>
+          <div class="hidden sm:flex items-baseline gap-2 min-w-0">
+            <span class="font-semibold text-[13.5px] truncate">{{ headerTitle }}</span>
+            <span v-if="headerMeta" class="hidden xl:inline text-[12px] text-[var(--muted)] truncate">
+              · {{ headerMeta }}
+            </span>
+          </div>
         </div>
-      </div>
 
-      <div class="flex items-center gap-1.5 shrink-0">
-        <button
-          type="button"
-          class="px-2 py-1 rounded-md border border-[var(--line)] bg-[var(--surface-2)] font-mono-code text-[11.5px] font-bold hover:border-[var(--accent)] transition"
-          :title="store.t.settings.language"
-          @click="toggleLangQuick"
-        >
-          {{ store.lang.toUpperCase() }}
-        </button>
+        <div class="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            class="px-3.5 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--on-accent)] font-semibold text-[13px] inline-flex items-center gap-1.5 transition"
+            @click="store.gamesModalOpen = true"
+          >
+            <FolderOpen class="w-4 h-4" />
+            <span>{{ store.t.header.gamesBtn }}</span>
+          </button>
 
-        <button
-          type="button"
-          class="px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--on-accent)] font-semibold text-[13px] inline-flex items-center gap-1.5 transition"
-          @click="store.gamesModalOpen = true"
-        >
-          <FolderOpen class="w-4 h-4" />
-          <span>{{ store.t.header.gamesBtn }}</span>
-        </button>
-
-        <button
-          type="button"
-          class="w-9 h-9 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] hover:border-[var(--accent)] grid place-items-center transition"
-          :title="store.t.header.settingsBtn"
-          :aria-label="store.t.header.settingsBtn"
-          @click="store.settingsModalOpen = true"
-        >
-          <Settings class="w-4 h-4" />
-        </button>
+          <button
+            type="button"
+            class="w-9 h-9 rounded-lg border border-[var(--line)] bg-[var(--surface-2)] hover:border-[var(--accent)] grid place-items-center transition"
+            :title="store.t.header.settingsBtn"
+            :aria-label="store.t.header.settingsBtn"
+            @click="store.settingsModalOpen = true"
+          >
+            <Settings class="w-4 h-4" />
+          </button>
+        </div>
       </div>
     </header>
 
-    <!-- Main 2-Column Stage -->
-    <main class="flex-1 lg:min-h-0 w-full max-w-[1520px] mx-auto px-3 sm:px-5 pt-2.5 pb-[72px] lg:pb-3 flex flex-col lg:flex-row gap-3 lg:gap-5 lg:overflow-hidden">
-      <!-- LEFT COLUMN: Large responsive board (Bug #2 fixed: fills ~760-840px on 1080p!) -->
+    <!-- Main 2-Column Stage sharing the exact same --stage-w width as the header -->
+    <main class="flex-1 lg:min-h-0 w-full max-w-[640px] lg:w-[var(--stage-w)] lg:max-w-none mx-auto px-3 sm:px-5 lg:px-0 pt-3 pb-[76px] lg:pb-4 flex flex-col lg:flex-row gap-4 lg:gap-[var(--stage-gap)] lg:overflow-hidden">
+      <!-- LEFT COLUMN: Board sized generously to viewport height -->
       <section
-        class="lg:flex-1 lg:min-w-0 lg:min-h-0 flex flex-col items-center justify-center sticky top-0 z-20 lg:static bg-[var(--bg)] pb-2 lg:pb-0"
+        class="w-full lg:w-[var(--board-col-w)] shrink-0 flex flex-col justify-center sticky top-0 z-20 lg:static bg-[var(--bg)] pb-2 lg:pb-0"
       >
-        <div
-          class="w-full flex flex-col gap-1.5"
-          :style="{
-            maxWidth: 'min(calc(100vh - 122px), 100%, 860px)',
-          }"
-        >
+        <div class="w-full flex flex-col gap-2">
           <PlayerBar :color="topColor" />
           <div class="flex items-stretch gap-2 w-full">
             <EvalBar />
@@ -231,9 +215,9 @@ onUnmounted(() => {
         </div>
       </section>
 
-      <!-- RIGHT COLUMN: Fixed-height tabbed sidebar (Variant 1) -->
-      <aside class="w-full lg:w-[400px] xl:w-[440px] shrink-0 flex flex-col gap-2.5 lg:min-h-0">
-        <!-- 2-Tab Switcher: Review (always accessible!) / Analysis -->
+      <!-- RIGHT COLUMN: Fixed-height tabbed sidebar right alongside the board -->
+      <aside class="w-full lg:w-[var(--sidebar-w)] shrink-0 flex flex-col gap-3 lg:min-h-0">
+        <!-- 2-Tab Switcher: Review / Analysis -->
         <div class="grid grid-cols-2 p-1 rounded-[10px] bg-[var(--surface)] border border-[var(--line)] shrink-0">
           <button
             type="button"
@@ -249,7 +233,7 @@ onUnmounted(() => {
             <span>{{ store.t.tabs.review }}</span>
             <span
               v-if="analyzingPct != null"
-              class="text-[10.5px] font-mono-code px-1.5 py-0.2 rounded-full"
+              class="text-[10.5px] font-mono-code px-1.5 py-[1px] rounded-full"
               :class="
                 store.activeTab === 'review'
                   ? 'bg-white/20 text-white'
@@ -280,12 +264,12 @@ onUnmounted(() => {
         <AnalysisTab v-else />
 
         <!-- Desktop pinned bottom nav -->
-        <div class="hidden lg:block pt-0.5 shrink-0">
+        <div class="hidden lg:block shrink-0">
           <NavBar />
         </div>
 
-        <!-- Compact footer attribution (GPLv3 compliance) -->
-        <footer class="text-[11px] text-[var(--muted)] leading-snug lg:hidden pt-2">
+        <!-- Mobile footer -->
+        <footer class="text-[11.5px] text-[var(--muted)] leading-relaxed lg:hidden pt-2">
           {{ store.t.footer }}
           <a
             href="https://github.com/nmrugg/stockfish.js"

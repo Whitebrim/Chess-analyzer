@@ -33,7 +33,7 @@ import {
   type EngineSnapshot,
 } from '../services/engine';
 import { libraryStorage, loadSettings, saveSettings } from '../services/storage';
-import { playSound } from '../services/sound';
+import { playSound, preloadSounds } from '../services/sound';
 import { detectBrowserLang, getTranslations } from '../i18n';
 import sampleGameRaw from '../data/sampleGame.json';
 
@@ -845,18 +845,12 @@ export const useReviewStore = defineStore('review', () => {
     if (!settings.sound || !node.parent) return;
     if (node.review?.facts.isMate) {
       playSound('end', true);
-    } else if (node.review?.cls === 'brilliant') {
-      playSound('brilliant', true);
-    } else if (node.review?.cls === 'blunder') {
-      playSound('blunder', true);
-    } else if (node.san.includes('+') || node.san.includes('#')) {
-      playSound('check', true);
-    } else if (node.promotion) {
-      playSound('promote', true);
     } else if (node.flags.includes('k') || node.flags.includes('q')) {
       playSound('castle', true);
     } else if (node.captured) {
       playSound('capture', true);
+    } else if (node.san.includes('+') || node.san.includes('#')) {
+      playSound('check', true);
     } else {
       playSound('move', true);
     }
@@ -1014,6 +1008,110 @@ export const useReviewStore = defineStore('review', () => {
     const ci = cur.value ? line.indexOf(cur.value) : -1;
     const target = matches.find((x) => line.indexOf(x) > ci) || matches[0];
     go(target, { switchToAnalysis: true });
+  }
+
+  /**
+   * Jump to a move referenced inside prose (Summary, Coach commentary, Key moments).
+   * Handles explicit move tokens ({52…Ne2+}), follow-up PV moves ({53.Rxe2+}), and move-number refs ({@55:b:...}).
+   */
+  function navigateToMoveRef(ref: { moveNo: number | null; color: Color | null; san: string }) {
+    if (!game.value) return;
+    const line = gameLine(game.value.root);
+    const normSan = (s: string) => s.replace(/[+#!?]+$/g, '');
+    const targetSan = normSan(ref.san || '');
+
+    // 0. Pure move-number reference (e.g. "мат на 55-м ходу" / "after move 55")
+    if (!targetSan && ref.moveNo != null) {
+      const exact = line.find((m) => m.moveNo === ref.moveNo && (!ref.color || m.color === ref.color));
+      const fallback = exact || [...line].reverse().find((m) => m.moveNo === ref.moveNo);
+      if (fallback) go(fallback, { switchToAnalysis: true });
+      return;
+    }
+
+    const tryPvOnNode = (
+      origin: MoveNode,
+      startFen: string,
+      pv: string[],
+      kind: 'best' | 'punishment',
+      jumpToOriginFirst: boolean,
+    ) => {
+      if (!pv.length) return false;
+      const steps = buildSteps(startFen, pv, 10);
+      const idx = steps.findIndex(
+        (st) =>
+          normSan(st.san) === targetSan &&
+          (ref.moveNo == null || st.moveNo === ref.moveNo) &&
+          (ref.color == null || st.color === ref.color),
+      );
+      if (idx < 0) return false;
+      if (jumpToOriginFirst) {
+        go(origin, { switchToAnalysis: true, silent: true });
+      } else {
+        stopPlayback();
+        activeTab.value = 'analysis';
+      }
+      playback.value = {
+        kind,
+        originNode: origin,
+        startFen,
+        steps,
+        index: idx + 1,
+        playing: false,
+        computing: false,
+      };
+      if (settings.sound) playSound(steps[idx].san.includes('x') ? 'capture' : 'move', true);
+      return true;
+    };
+
+    // 1. Check current node's best PV or reply (punishment) PV when viewing a move in Analysis
+    const n = cur.value;
+    if (n && n.review && activeTab.value === 'analysis') {
+      if (n.parent && tryPvOnNode(n, n.parent.fen, n.review.best.pv, 'best', false)) return;
+      if (tryPvOnNode(n, n.fen, n.review.reply.pv, 'punishment', false)) return;
+    }
+
+    // 2. Search mainline of the game
+    const inMain = line.find(
+      (m) =>
+        normSan(m.san) === targetSan &&
+        (ref.moveNo == null || m.moveNo === ref.moveNo) &&
+        (ref.color == null || m.color === ref.color),
+    );
+    if (inMain) {
+      go(inMain, { switchToAnalysis: true });
+      return;
+    }
+
+    // 3. Search entire tree (user variations)
+    let found: MoveNode | null = null;
+    walk(game.value.root, (m) => {
+      if (found || !m.parent) return;
+      if (
+        normSan(m.san) === targetSan &&
+        (ref.moveNo == null || m.moveNo === ref.moveNo) &&
+        (ref.color == null || m.color === ref.color)
+      ) {
+        found = m;
+      }
+    });
+    if (found) {
+      go(found, { switchToAnalysis: true });
+      return;
+    }
+
+    // 4. Search nearby mainline nodes' review PVs (e.g. clicking a refutation move inside ReviewTab summary!)
+    if (ref.moveNo != null) {
+      const nearby = line.filter((m) => m.review && Math.abs(m.moveNo - ref.moveNo!) <= 4);
+      for (const m of nearby) {
+        if (m.parent && tryPvOnNode(m, m.parent.fen, m.review!.best.pv, 'best', true)) return;
+        if (tryPvOnNode(m, m.fen, m.review!.reply.pv, 'punishment', true)) return;
+      }
+      // Last resort: jump straight to that move number on the mainline
+      const byNum =
+        line.find((m) => m.moveNo === ref.moveNo && (!ref.color || m.color === ref.color)) ||
+        line.find((m) => m.moveNo === ref.moveNo);
+      if (byNum) go(byNum, { switchToAnalysis: true });
+    }
   }
 
   // Retry ("Find a better move")
@@ -1370,6 +1468,7 @@ export const useReviewStore = defineStore('review', () => {
   // Startup initialization
   function init() {
     applyDomPrefs();
+    if (settings.sound) preloadSounds();
     const last = libraryStorage.getLastRec();
     let opened = false;
     if (last && last.pgn) {
@@ -1503,6 +1602,7 @@ export const useReviewStore = defineStore('review', () => {
     deleteBranch,
     jumpToGameMainline,
     jumpToNextByClass,
+    navigateToMoveRef,
     startRetry,
     cancelRetry,
     startGuidedReview,

@@ -94,7 +94,8 @@ const capturedColor = computed(() => (props.color === 'w' ? 'b' : 'w'));
         :key="idx"
         :src="CBURNETT_SVG[capturedColor + pt.toUpperCase()]"
         :alt="pt"
-        class="w-4 h-4 select-none opacity-90"
+        class="w-4 h-4 select-none opacity-95"
+        :class="capturedColor === 'b' ? 'captured-dark-piece' : ''"
       />
     </div>
     <span v-if="capInfo.adv > 0" class="font-mono-code text-[11.5px] font-semibold text-[var(--muted)] shrink-0">

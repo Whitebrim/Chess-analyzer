@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { Chess, type Move } from 'chess.js';
 import type { Color, PieceType } from '../core/types';
 import { pieceImageUrl, pieceKeyFromFenChar } from '../assets/pieces';
@@ -25,8 +25,14 @@ interface ArrowSpec {
 }
 
 let pieceUid = 0;
+let lastAnimTs = 0;
+let skipNextDragPieceId: number | null = null;
+
 const visualPieces = ref<VisualPiece[]>([]);
-const animatePieces = ref(true);
+const movingIds = ref<Set<number>>(new Set());
+const animMs = ref(175);
+const disableAllAnim = ref(false);
+const skipPieceId = ref<number | null>(null);
 
 // Selection, drag, promotion
 const selectedSq = ref<string | null>(null);
@@ -44,7 +50,7 @@ const dragState = ref<{
 
 const promoState = ref<{ from: string; to: string; color: Color } | null>(null);
 
-// Right-click user annotations (Chess.com style)
+// Right-click user annotations
 const userHighlights = ref<Set<string>>(new Set());
 const userArrows = ref<{ from: string; to: string }[]>([]);
 const rmbDragStart = ref<string | null>(null);
@@ -67,7 +73,13 @@ const lastSquares = computed<string[]>(() => {
       return [st.from, st.to];
     }
     const o = pb.originNode;
-    return pb.kind === 'best' ? (o.parent?.parent ? [o.parent.from, o.parent.to] : []) : o.parent ? [o.from, o.to] : [];
+    return pb.kind === 'best'
+      ? o.parent?.parent
+        ? [o.parent.from, o.parent.to]
+        : []
+      : o.parent
+        ? [o.from, o.to]
+        : [];
   }
   const n = store.cur;
   return n?.parent ? [n.from, n.to] : [];
@@ -95,7 +107,7 @@ const checkSquare = computed<string | null>(() => {
 
 const legalByFrom = computed(() => {
   const map = new Map<string, Move[]>();
-  if (store.playback) return map; // disable piece movement during animated playback
+  if (store.playback) return map;
   const c = chessInst.value;
   if (!c || c.isGameOver()) return map;
   for (const m of c.moves({ verbose: true })) {
@@ -138,7 +150,12 @@ function sqDist(a: string, b: string) {
   return Math.abs(a.charCodeAt(0) - b.charCodeAt(0)) + Math.abs(+a[1] - +b[1]);
 }
 
-// Reconcile pieces smoothly when FEN changes
+function sameColor(a: string, b: string) {
+  return (a === a.toUpperCase()) === (b === b.toUpperCase());
+}
+
+// Reconcile pieces while STRICTLY preserving ascending `id` order in DOM so Vue
+// never calls `insertBefore` on surviving piece nodes (which cancels CSS transitions!).
 watch(
   activeFen,
   (fen, oldFen) => {
@@ -149,20 +166,38 @@ watch(
 
     const nextMap = parseFenMap(fen);
     if (!oldFen || !visualPieces.value.length) {
-      animatePieces.value = false;
+      disableAllAnim.value = true;
       visualPieces.value = Array.from(nextMap.entries()).map(([sq, ch]) => ({
         id: ++pieceUid,
         ch,
         sq,
       }));
+      nextTick(() => {
+        requestAnimationFrame(() => {
+          disableAllAnim.value = false;
+        });
+      });
       return;
     }
 
+    // Adaptive speed: brisk when clicking/holding arrows quickly, silky on single moves
+    const now = performance.now();
+    const dt = now - lastAnimTs;
+    lastAnimTs = now;
+    if (dt < 90) animMs.value = 55;
+    else if (dt < 200) animMs.value = 105;
+    else animMs.value = 175;
+
+    skipPieceId.value = skipNextDragPieceId;
+    skipNextDragPieceId = null;
+
     const oldList = visualPieces.value.slice();
     const keep: VisualPiece[] = [];
+    const moved = new Set<number>();
     const freeOld: VisualPiece[] = [];
     const needNew: [string, string][] = [];
 
+    // Pass 1: stationary pieces
     for (const [sq, ch] of nextMap) {
       const idx = oldList.findIndex((p) => p.sq === sq && p.ch === ch);
       if (idx >= 0) {
@@ -173,28 +208,65 @@ watch(
     }
     freeOld.push(...oldList);
 
-    for (const [sq, ch] of needNew) {
+    // Pass 2: exact same-type moved pieces (global nearest-pair matching first)
+    const pairs: { ni: number; fi: number; dist: number }[] = [];
+    needNew.forEach(([sq, ch], ni) => {
+      freeOld.forEach((o, fi) => {
+        if (o.ch === ch) pairs.push({ ni, fi, dist: sqDist(o.sq, sq) });
+      });
+    });
+    pairs.sort((a, b) => a.dist - b.dist);
+
+    const usedNeed = new Set<number>();
+    const usedFree = new Set<number>();
+    for (const pr of pairs) {
+      if (usedNeed.has(pr.ni) || usedFree.has(pr.fi)) continue;
+      usedNeed.add(pr.ni);
+      usedFree.add(pr.fi);
+      const [sq, ch] = needNew[pr.ni];
+      const reused = freeOld[pr.fi];
+      keep.push({ id: reused.id, ch, sq });
+      moved.add(reused.id);
+    }
+
+    const remOld = freeOld.filter((_, i) => !usedFree.has(i));
+    const unmatchedNew = needNew.filter((_, i) => !usedNeed.has(i));
+
+    // Pass 3: promotions & un-promotions (same color moving 1-2 squares)
+    for (const [sq, ch] of unmatchedNew) {
       let bestIdx = -1;
       let bestDist = 99;
-      freeOld.forEach((o, i) => {
-        if (o.ch === ch) {
+      remOld.forEach((o, i) => {
+        if (sameColor(o.ch, ch)) {
           const d = sqDist(o.sq, sq);
-          if (d < bestDist) {
+          if (d <= 2 && d < bestDist) {
             bestDist = d;
             bestIdx = i;
           }
         }
       });
       if (bestIdx >= 0) {
-        const reused = freeOld.splice(bestIdx, 1)[0];
-        keep.push({ ...reused, sq });
+        const reused = remOld.splice(bestIdx, 1)[0];
+        keep.push({ id: reused.id, ch, sq });
+        moved.add(reused.id);
       } else {
         keep.push({ id: ++pieceUid, ch, sq });
       }
     }
 
-    animatePieces.value = true;
+    // CRITICAL: sort by immutable id so Vue never moves surviving DOM elements
+    keep.sort((a, b) => a.id - b.id);
+    movingIds.value = moved;
+    disableAllAnim.value = false;
     visualPieces.value = keep;
+
+    if (skipPieceId.value != null) {
+      nextTick(() => {
+        requestAnimationFrame(() => {
+          skipPieceId.value = null;
+        });
+      });
+    }
   },
   { immediate: true },
 );
@@ -202,7 +274,12 @@ watch(
 watch(
   () => store.flip,
   () => {
-    animatePieces.value = false;
+    disableAllAnim.value = true;
+    nextTick(() => {
+      requestAnimationFrame(() => {
+        disableAllAnim.value = false;
+      });
+    });
   },
 );
 
@@ -269,7 +346,6 @@ const arrows = computed<ArrowSpec[]>(() => {
 
   const pb = store.playback;
   if (pb) {
-    // Show upcoming step arrow during playback
     const nextStep = pb.steps[pb.index];
     if (nextStep) {
       const color =
@@ -344,7 +420,7 @@ const badgePos = computed(() => {
   return { cls: n.review.cls, left: `${left}%`, top: `${top}%` };
 });
 
-function pieceTransform(p: VisualPiece): string {
+function pieceStyle(p: VisualPiece): Record<string, string> {
   const d = dragState.value;
   if (d && d.active && d.pieceId === p.id && boardEl.value) {
     const r = boardEl.value.getBoundingClientRect();
@@ -352,13 +428,20 @@ function pieceTransform(p: VisualPiece): string {
     const [bx, by] = xyOf(d.from);
     const px = bx * s + d.dx;
     const py = by * s + d.dy;
-    return `translate(${px}px, ${py}px)`;
+    return {
+      transform: `translate3d(${px}px, ${py}px, 0) scale(1.08)`,
+      transitionDuration: '0ms',
+    };
   }
   const [x, y] = xyOf(p.sq);
-  return `translate(${x * 100}%, ${y * 100}%)`;
+  const ms = disableAllAnim.value || skipPieceId.value === p.id ? 0 : animMs.value;
+  return {
+    transform: `translate3d(${x * 100}%, ${y * 100}%, 0)`,
+    transitionDuration: `${ms}ms`,
+  };
 }
 
-function attemptMove(from: string, to: string) {
+function attemptMove(from: string, to: string, draggedPieceId: number | null = null) {
   const moves = (legalByFrom.value.get(from) || []).filter((m) => m.to === to);
   if (!moves.length) return;
   if (moves.some((m) => m.promotion)) {
@@ -371,6 +454,7 @@ function attemptMove(from: string, to: string) {
     return;
   }
   selectedSq.value = null;
+  if (draggedPieceId != null) skipNextDragPieceId = draggedPieceId;
   store.makeBoardMove({ from, to });
 }
 
@@ -402,14 +486,12 @@ function onPointerDown(e: PointerEvent) {
   const sq = squareFromPoint(e.clientX, e.clientY);
   if (!sq) return;
 
-  // Right-click drawing
   if (e.button === 2) {
     rmbDragStart.value = sq;
     return;
   }
   if (e.button !== 0) return;
 
-  // Clear right-click annotations on left click
   if (userHighlights.value.size || userArrows.value.length) {
     userHighlights.value = new Set();
     userArrows.value = [];
@@ -491,8 +573,7 @@ function onPointerUp(e: PointerEvent) {
   if (d.active) {
     const to = squareFromPoint(e.clientX, e.clientY);
     if (to && to !== d.from && (legalByFrom.value.get(d.from) || []).some((m) => m.to === to)) {
-      animatePieces.value = false;
-      attemptMove(d.from, to);
+      attemptMove(d.from, to, d.pieceId);
     }
   } else if (d.wasSelected) {
     selectedSq.value = null;
@@ -510,7 +591,7 @@ function onPointerCancel(e: PointerEvent) {
 <template>
   <div
     ref="boardEl"
-    class="relative aspect-square w-full h-full select-none touch-none rounded-[5px] overflow-hidden shadow-md border border-[var(--line)]"
+    class="relative aspect-square w-full h-full select-none touch-none rounded-[6px] overflow-hidden shadow-md border border-[var(--line)]"
     role="application"
     @pointerdown="onPointerDown"
     @pointermove="onPointerMove"
@@ -536,14 +617,14 @@ function onPointerCancel(e: PointerEvent) {
       >
         <span
           v-if="s.rankLabel"
-          class="absolute top-[2px] left-[3px] font-mono-code font-bold text-[clamp(8px,1.2vw,11px)] leading-none z-[2] pointer-events-none"
+          class="absolute top-[3px] left-[4px] font-mono-code font-bold text-[clamp(9px,1.15vw,11.5px)] leading-none z-[2] pointer-events-none"
           :style="{ color: s.dark ? 'var(--coord-d)' : 'var(--coord-l)' }"
         >
           {{ s.rankLabel }}
         </span>
         <span
           v-if="s.fileLabel"
-          class="absolute bottom-[2px] right-[3px] font-mono-code font-bold text-[clamp(8px,1.2vw,11px)] leading-none z-[2] pointer-events-none"
+          class="absolute bottom-[2px] right-[4px] font-mono-code font-bold text-[clamp(9px,1.15vw,11.5px)] leading-none z-[2] pointer-events-none"
           :style="{ color: s.dark ? 'var(--coord-d)' : 'var(--coord-l)' }"
         >
           {{ s.fileLabel }}
@@ -551,17 +632,17 @@ function onPointerCancel(e: PointerEvent) {
       </div>
     </div>
 
-    <!-- Pieces -->
+    <!-- Pieces (stable ascending ID order -> guaranteed smooth GPU transitions) -->
     <div class="absolute inset-0 z-[3] pointer-events-none">
       <div
         v-for="p in visualPieces"
         :key="p.id"
         class="piece-layer"
         :class="{
-          'no-anim': !animatePieces,
+          'is-moving': movingIds.has(p.id),
           'is-dragging': dragState?.active && dragState.pieceId === p.id,
         }"
-        :style="{ transform: pieceTransform(p) }"
+        :style="pieceStyle(p)"
       >
         <img
           :src="pieceImageUrl(pieceKeyFromFenChar(p.ch), store.settings.pieceStyle)"

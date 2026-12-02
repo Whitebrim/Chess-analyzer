@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { Copy, SlidersHorizontal } from 'lucide-vue-next';
 import type { MoveNode } from '../core/types';
 import { mainline } from '../core/tree';
@@ -99,28 +99,41 @@ function splitFig(san: string): { piece: string | null; rest: string } {
   return m ? { piece: m[1], rest: m[2] } : { piece: null, rest: san };
 }
 
+function scrollToCurrent(instant = false) {
+  const box = listEl.value;
+  if (!box) return;
+  if (!store.cur?.parent) {
+    box.scrollTop = 0;
+    return;
+  }
+  const act = box.querySelector(`[data-nid="${store.cur.id}"]`) as HTMLElement | null;
+  if (!act) return;
+  const r = act.getBoundingClientRect();
+  const br = box.getBoundingClientRect();
+  if (instant) {
+    box.scrollTop += r.top - br.top - (br.height - r.height) / 2;
+  } else if (r.top < br.top + 6) {
+    box.scrollTop -= br.top + 36 - r.top;
+  } else if (r.bottom > br.bottom - 6) {
+    box.scrollTop += r.bottom - br.bottom + 36;
+  }
+}
+
+onMounted(() => {
+  nextTick(() => scrollToCurrent(true));
+});
+
 watch(
   () => [store.cur?.id, store.version],
   async () => {
     await nextTick();
-    const box = listEl.value;
-    if (!box) return;
-    if (!store.cur?.parent) {
-      box.scrollTop = 0;
-      return;
-    }
-    const act = box.querySelector(`[data-nid="${store.cur.id}"]`) as HTMLElement | null;
-    if (!act) return;
-    const r = act.getBoundingClientRect();
-    const br = box.getBoundingClientRect();
-    if (r.top < br.top + 6) box.scrollTop -= br.top + 36 - r.top;
-    else if (r.bottom > br.bottom - 6) box.scrollTop += r.bottom - br.bottom + 36;
+    scrollToCurrent(false);
   },
 );
 </script>
 
 <template>
-  <div class="rounded-[10px] bg-[var(--surface)] border border-[var(--line)] flex flex-col min-h-0 flex-1 overflow-hidden">
+  <div class="rounded-xl bg-[var(--surface)] border border-[var(--line)] flex flex-col min-h-0 flex-1 overflow-hidden">
     <!-- Toolbar with quick Copy PGN (Bug #4 - clean label without "до хода") & FEN -->
     <div class="px-3 py-2 border-b border-[var(--line)] bg-[var(--surface-2)] flex items-center justify-between gap-2 shrink-0">
       <span class="text-[11px] font-mono-code font-semibold uppercase tracking-wider text-[var(--muted)]">
@@ -155,7 +168,7 @@ watch(
 
     <!-- Scrollable move list -->
     <div ref="listEl" class="flex-1 min-h-[160px] overflow-y-auto thin-scroll">
-      <p v-if="!entries.length" class="m-0 p-3.5 text-[13px] text-[var(--muted)]">
+      <p v-if="!entries.length" class="p-3.5 text-[13px] text-[var(--muted)]">
         {{ store.t.moves.empty }}
       </p>
 
@@ -223,7 +236,7 @@ watch(
         <!-- Variations block -->
         <div
           v-else
-          class="pl-9 pr-2.5 py-1.5 border-b border-[var(--line)] bg-[var(--surface)] space-y-1"
+          class="pl-9 pr-2.5 py-1.5 border-b border-[var(--line)] bg-[var(--surface)] flex flex-col gap-1"
         >
           <div
             v-for="alt in entry.alts"

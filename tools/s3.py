@@ -552,7 +552,7 @@ def deploy_headers(rel):
     headers = {'content-type': ctype}
     if rel == 'index.html' or rel.endswith('/index.html'):
         headers['cache-control'] = 'no-cache, must-revalidate'
-    elif rel.startswith('engine/') or rel.startswith('assets/'):
+    elif rel.startswith('engine/') or rel.startswith('assets/') or rel.startswith('sound/'):
         headers['cache-control'] = 'public, max-age=31536000, immutable'
     elif rel.startswith('data/'):
         headers['cache-control'] = 'public, max-age=3600'

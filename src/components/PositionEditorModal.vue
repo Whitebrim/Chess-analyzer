@@ -547,20 +547,20 @@ const botPaletteColor = computed<Color>(() => (flip.value ? 'b' : 'w'));
       role="dialog"
       aria-modal="true"
     >
-      <div class="sticky top-0 z-10 bg-[var(--bg)] px-4 py-3 border-b border-[var(--line)] flex items-center justify-between">
-        <h2 class="m-0 font-display font-bold text-[15.5px]">{{ store.t.editor.title }}</h2>
+      <div class="sticky top-0 z-10 bg-[var(--bg)] px-5 py-3.5 border-b border-[var(--line)] flex items-center justify-between">
+        <h2 class="font-display font-bold text-[15.5px]">{{ store.t.editor.title }}</h2>
         <button
           type="button"
-          class="w-9 h-9 rounded-lg grid place-items-center bg-[var(--surface)] border border-[var(--line)]"
+          class="w-9 h-9 rounded-lg grid place-items-center bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--accent)] transition"
           @click="close"
         >
           <X class="w-4 h-4" />
         </button>
       </div>
 
-      <div class="p-4 space-y-3">
+      <div class="p-5 flex flex-col gap-3.5">
         <!-- Screenshot preview & frame -->
-        <div v-if="shot" class="space-y-2 pb-2 border-b border-[var(--line)]">
+        <div v-if="shot" class="flex flex-col gap-2.5 pb-3 border-b border-[var(--line)]">
           <div v-if="shot.canvas" class="relative inline-block max-w-full leading-none overflow-hidden rounded-lg border border-[var(--line)]">
             <canvas ref="shotCanvasEl" class="block max-w-full max-h-[38vh]" />
             <div
@@ -584,7 +584,7 @@ const botPaletteColor = computed<Color>(() => (flip.value ? 'b' : 'w'));
               />
             </div>
           </div>
-          <p class="m-0 text-[12.5px] text-[var(--muted)]">{{ shot.status }}</p>
+          <p class="text-[12.5px] text-[var(--muted)]">{{ shot.status }}</p>
           <div v-if="shot.canvas" class="flex flex-wrap items-center gap-3">
             <label class="flex items-center gap-2 text-[13px] cursor-pointer">
               <input
@@ -823,7 +823,7 @@ const botPaletteColor = computed<Color>(() => (flip.value ? 'b' : 'w'));
         </div>
 
         <!-- FEN input -->
-        <div class="space-y-1">
+        <div class="flex flex-col gap-1.5">
           <label class="block text-[12px] font-mono-code font-semibold text-[var(--muted)]" for="ed-fen-in">FEN</label>
           <input
             id="ed-fen-in"
@@ -831,15 +831,15 @@ const botPaletteColor = computed<Color>(() => (flip.value ? 'b' : 'w'));
             type="text"
             spellcheck="false"
             autocomplete="off"
-            class="w-full rounded-lg bg-[var(--surface)] border border-[var(--line)] px-2.5 py-1.5 font-mono-code text-[12px]"
+            class="w-full rounded-lg bg-[var(--surface)] border border-[var(--line)] px-3 py-2 font-mono-code text-[12px]"
             @focus="fenFocused = true"
             @blur="onFenCommit"
             @keydown.enter="onFenCommit"
           />
         </div>
 
-        <p v-if="problem" class="m-0 text-[13px] font-semibold text-[var(--warn)]" role="alert">{{ problem }}</p>
-        <p v-if="note" class="m-0 text-[12.5px] text-[var(--muted)]">{{ note }}</p>
+        <p v-if="problem" class="text-[13px] font-semibold text-[var(--warn)]" role="alert">{{ problem }}</p>
+        <p v-if="note" class="text-[12.5px] text-[var(--muted)]">{{ note }}</p>
 
         <button
           type="button"
@@ -849,7 +849,7 @@ const botPaletteColor = computed<Color>(() => (flip.value ? 'b' : 'w'));
         >
           {{ store.t.editor.analyzeBtn }}
         </button>
-        <p class="m-0 text-[12px] text-[var(--muted)]">{{ store.t.editor.helpText }}</p>
+        <p class="text-[12.5px] leading-relaxed text-[var(--muted)]">{{ store.t.editor.helpText }}</p>
       </div>
     </div>
   </div>

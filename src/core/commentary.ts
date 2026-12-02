@@ -637,11 +637,12 @@ export function gameSummary(game: Pick<GameData, 'headers' | 'root'>, book: Open
   const term = (TERM_PATTERNS.find(([re]) => re.test(H.Termination || '')) || [null, null])[1];
   const winnerOf: Color | null = R === '1-0' ? 'w' : R === '0-1' ? 'b' : null;
 
+  const lastColor = last.color || 'w';
   if (c.isCheckmate() && last.color) {
     parts.push(
       lang === 'ru'
-        ? `Победа ${playerName(H, last.color, 'ru')}: мат на ${last.moveNo}-м ходу.`
-        : `${playerName(H, last.color, 'en')} wins by checkmate on move ${last.moveNo}.`,
+        ? `Победа ${playerName(H, last.color, 'ru')}: мат на {@${last.moveNo}:${lastColor}:${last.moveNo}-м ходу}.`
+        : `${playerName(H, last.color, 'en')} wins by checkmate on {@${last.moveNo}:${lastColor}:move ${last.moveNo}}.`,
     );
   } else if (winnerOf) {
     if (lang === 'ru') {
@@ -651,7 +652,7 @@ export function gameSummary(game: Pick<GameData, 'headers' | 'root'>, book: Open
         abandon: 'соперник покинул партию',
       };
       parts.push(
-        `Победа ${playerName(H, winnerOf, 'ru')}${term && how[term] ? ': ' + how[term] : ''} после ${last.moveNo}-го хода.`,
+        `Победа ${playerName(H, winnerOf, 'ru')}${term && how[term] ? ': ' + how[term] : ''} после {@${last.moveNo}:${lastColor}:${last.moveNo}-го хода}.`,
       );
     } else {
       const how: Record<string, string> = {
@@ -660,7 +661,7 @@ export function gameSummary(game: Pick<GameData, 'headers' | 'root'>, book: Open
         abandon: 'by abandonment',
       };
       parts.push(
-        `${playerName(H, winnerOf, 'en')} wins${term && how[term] ? ' ' + how[term] : ''} after move ${last.moveNo}.`,
+        `${playerName(H, winnerOf, 'en')} wins${term && how[term] ? ' ' + how[term] : ''} after {@${last.moveNo}:${lastColor}:move ${last.moveNo}}.`,
       );
     }
   } else if (R === '1/2-1/2') {

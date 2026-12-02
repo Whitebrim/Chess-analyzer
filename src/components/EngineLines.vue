@@ -63,7 +63,7 @@ function lineMoves(fen: string, pv: string[]) {
 <template>
   <div
     v-if="store.settings.lines && node"
-    class="rounded-[10px] bg-[var(--surface)] border border-[var(--line)] px-3 py-2 space-y-1.5"
+    class="rounded-xl bg-[var(--surface)] border border-[var(--line)] px-3.5 py-2.5 flex flex-col gap-2"
   >
     <div v-if="store.retryNode" class="text-[11.5px] font-mono-code text-[var(--muted)]">
       {{ store.t.coach.linesHiddenRetry }}
@@ -85,7 +85,7 @@ function lineMoves(fen: string, pv: string[]) {
         <span v-else-if="store.runningKind === 'batch'">{{ store.t.coach.analyzingGameFirst }}</span>
       </div>
 
-      <div v-if="evalRec && evalRec.lines.length" class="space-y-1">
+      <div v-if="evalRec && evalRec.lines.length" class="flex flex-col gap-1">
         <div
           v-for="(line, li) in evalRec.lines"
           :key="li"

@@ -47,17 +47,17 @@ function splitFig(san: string): { piece: string | null; rest: string } {
 </script>
 
 <template>
-  <div class="flex-1 min-h-0 overflow-y-auto thin-scroll space-y-3 pr-0.5">
+  <div class="flex-1 min-h-0 overflow-y-auto thin-scroll flex flex-col gap-4 pr-1">
     <!-- Empty / Free board state -->
     <div
       v-if="!total"
-      class="rounded-[10px] bg-[var(--surface)] border border-[var(--line)] p-4 space-y-3"
+      class="rounded-xl bg-[var(--surface)] border border-[var(--line)] p-4 flex flex-col gap-3.5"
     >
-      <p class="m-0 text-[13.5px] text-[var(--muted)]">{{ store.t.review.freeBoardIntro }}</p>
+      <p class="text-[13.5px] leading-relaxed text-[var(--muted)]">{{ store.t.review.freeBoardIntro }}</p>
       <div class="flex flex-wrap gap-2">
         <button
           type="button"
-          class="px-3 py-2 rounded-lg text-[13px] font-semibold bg-[var(--accent)] text-[var(--on-accent)] inline-flex items-center gap-1.5"
+          class="px-3.5 py-2 rounded-lg text-[13px] font-semibold bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--on-accent)] inline-flex items-center gap-1.5 transition"
           @click="store.openEditorWithShot(null)"
         >
           <SlidersHorizontal class="w-4 h-4" />
@@ -65,7 +65,7 @@ function splitFig(san: string): { piece: string | null; rest: string } {
         </button>
         <button
           type="button"
-          class="px-3 py-2 rounded-lg text-[13px] font-semibold bg-[var(--surface-2)] border border-[var(--line)] inline-flex items-center gap-1.5"
+          class="px-3.5 py-2 rounded-lg text-[13px] font-semibold bg-[var(--surface-2)] border border-[var(--line)] hover:border-[var(--accent)] inline-flex items-center gap-1.5 transition"
           @click="store.gamesModalOpen = true"
         >
           <FolderOpen class="w-4 h-4" />
@@ -75,56 +75,56 @@ function splitFig(san: string): { piece: string | null; rest: string } {
     </div>
 
     <template v-else>
-      <!-- Accuracy + Game Rating Hero Card (ALWAYS accessible on any move!) -->
-      <div class="rounded-[10px] bg-[var(--surface)] border border-[var(--line)] p-3.5 space-y-3">
-        <div class="grid grid-cols-2 gap-2.5">
+      <!-- Accuracy + Game Rating Hero Card (clean spacing with flex-col gap-3.5) -->
+      <div class="shrink-0 rounded-xl bg-[var(--surface)] border border-[var(--line)] p-4 flex flex-col gap-3.5">
+        <div class="grid grid-cols-2 gap-3">
           <!-- White -->
-          <div class="rounded-lg border border-[var(--line)] bg-[var(--surface-2)]/70 p-2.5 text-center space-y-0.5">
-            <div class="flex items-center justify-center gap-1.5 text-[12px] text-[var(--muted)] min-w-0">
+          <div class="rounded-lg border border-[var(--line)] bg-[var(--surface-2)]/75 px-3 py-3 text-center flex flex-col items-center gap-1">
+            <div class="flex items-center justify-center gap-1.5 text-[12px] text-[var(--muted)] max-w-full">
               <span
                 class="w-3 h-3 rounded-[3px] border shrink-0"
                 style="background: var(--ev-w); border-color: var(--line)"
               />
               <span class="truncate font-medium">{{ whiteName }}</span>
             </div>
-            <div class="font-display font-bold text-[24px] leading-tight">
+            <div class="font-display font-bold text-[24px] leading-tight mt-0.5">
               {{ store.accuracy?.w != null ? store.accuracy.w.toFixed(1) : '—' }}
             </div>
             <div class="text-[10px] font-mono-code uppercase tracking-wider text-[var(--muted)]">
               {{ store.t.review.accuracy }}
             </div>
-            <div v-if="store.gameRating.w != null" class="pt-1">
-              <span class="inline-block px-2 py-0.5 rounded-md bg-[var(--surface)] border border-[var(--line)] font-mono-code text-[11px] font-bold">
-                {{ store.t.review.gameRating }}: ~{{ store.gameRating.w }}
+            <div v-if="store.gameRating.w != null" class="mt-1">
+              <span class="inline-block px-2 py-0.5 rounded-md bg-[var(--surface)] border border-[var(--line)] font-mono-code text-[11px] font-semibold">
+                ~{{ store.gameRating.w }}
               </span>
             </div>
           </div>
 
           <!-- Black -->
-          <div class="rounded-lg border border-[var(--line)] bg-[var(--surface-2)]/70 p-2.5 text-center space-y-0.5">
-            <div class="flex items-center justify-center gap-1.5 text-[12px] text-[var(--muted)] min-w-0">
+          <div class="rounded-lg border border-[var(--line)] bg-[var(--surface-2)]/75 px-3 py-3 text-center flex flex-col items-center gap-1">
+            <div class="flex items-center justify-center gap-1.5 text-[12px] text-[var(--muted)] max-w-full">
               <span
                 class="w-3 h-3 rounded-[3px] border shrink-0"
                 style="background: var(--ev-b); border-color: var(--line)"
               />
               <span class="truncate font-medium">{{ blackName }}</span>
             </div>
-            <div class="font-display font-bold text-[24px] leading-tight">
+            <div class="font-display font-bold text-[24px] leading-tight mt-0.5">
               {{ store.accuracy?.b != null ? store.accuracy.b.toFixed(1) : '—' }}
             </div>
             <div class="text-[10px] font-mono-code uppercase tracking-wider text-[var(--muted)]">
               {{ store.t.review.accuracy }}
             </div>
-            <div v-if="store.gameRating.b != null" class="pt-1">
-              <span class="inline-block px-2 py-0.5 rounded-md bg-[var(--surface)] border border-[var(--line)] font-mono-code text-[11px] font-bold">
-                {{ store.t.review.gameRating }}: ~{{ store.gameRating.b }}
+            <div v-if="store.gameRating.b != null" class="mt-1">
+              <span class="inline-block px-2 py-0.5 rounded-md bg-[var(--surface)] border border-[var(--line)] font-mono-code text-[11px] font-semibold">
+                ~{{ store.gameRating.b }}
               </span>
             </div>
           </div>
         </div>
 
         <!-- Progress bar while analyzing -->
-        <div v-if="isAnalyzing" class="space-y-1.5">
+        <div v-if="isAnalyzing" class="flex flex-col gap-2">
           <div class="h-2 rounded-full bg-[var(--surface-2)] border border-[var(--line)] overflow-hidden">
             <div
               class="h-full bg-[var(--accent)] transition-[width] duration-300"
@@ -135,33 +135,33 @@ function splitFig(san: string): { piece: string | null; rest: string } {
             <span>{{ store.t.review.analyzingProgress }}: {{ done }} / {{ total }}</span>
             <span>{{ progressPct }}%</span>
           </div>
-          <p v-if="store.engineState.failed" class="m-0 text-[12.5px] text-[var(--warn)]">
+          <p v-if="store.engineState.failed" class="text-[12.5px] text-[var(--warn)]">
             {{ store.engineStatusText() }}
           </p>
-          <p v-else class="m-0 text-[12px] text-[var(--muted)]">
+          <p v-else class="text-[12.5px] text-[var(--muted)]">
             {{ store.engineState.ready ? `${store.engineStatusText()} ${store.t.review.analyzingBy}` : store.engineStatusText() }}
           </p>
           <div
             v-if="engineDlPct != null"
-            class="h-1 rounded-full bg-[var(--surface-2)] overflow-hidden"
+            class="h-1.5 rounded-full bg-[var(--surface-2)] overflow-hidden"
           >
             <div class="h-full bg-[var(--accent)]" :style="{ width: `${engineDlPct}%` }" />
           </div>
         </div>
 
-        <!-- Summary prose & Guided Review CTA -->
-        <template v-else>
-          <p v-if="store.summaryText" class="m-0 text-[13px] leading-relaxed">
+        <!-- Summary prose & engine info with comfortable breathing room -->
+        <div v-else-if="store.summaryText || store.reviewSourceLabel" class="flex flex-col gap-2.5">
+          <p v-if="store.summaryText" class="text-[13.5px] leading-relaxed">
             <RichText :text="store.summaryText" />
           </p>
-          <p v-if="store.reviewSourceLabel" class="m-0 text-[11.5px] text-[var(--muted)] font-mono-code">
+          <p v-if="store.reviewSourceLabel" class="text-[12px] text-[var(--muted)] font-mono-code">
             {{ store.reviewSourceLabel }}
           </p>
-        </template>
+        </div>
 
         <button
           type="button"
-          class="w-full py-2.5 px-3 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--on-accent)] font-semibold text-[13.5px] flex items-center justify-center gap-2 transition shadow-xs"
+          class="w-full py-2.5 px-4 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--on-accent)] font-semibold text-[13.5px] flex items-center justify-center gap-2 transition shadow-xs"
           @click="store.startGuidedReview()"
         >
           <Play class="w-4 h-4 fill-current" />
@@ -174,30 +174,30 @@ function splitFig(san: string): { piece: string | null; rest: string } {
         </button>
       </div>
 
-      <!-- Eval Graph -->
-      <section class="space-y-1.5">
-        <h3 class="m-0 text-[11px] font-mono-code font-semibold uppercase tracking-wider text-[var(--muted)] px-0.5">
+      <!-- Unified Eval Graph (consistent 84px height across both tabs!) -->
+      <section class="shrink-0 flex flex-col gap-2">
+        <h3 class="text-[11px] font-mono-code font-semibold uppercase tracking-wider text-[var(--muted)] px-0.5">
           {{ store.t.review.evalGraphTitle }}
         </h3>
-        <EvalGraph :height="88" />
+        <EvalGraph :height="84" />
       </section>
 
-      <!-- Game Phases Breakdown (Opening / Middlegame / Endgame) -->
-      <section v-if="store.phases.length" class="space-y-1.5">
-        <h3 class="m-0 text-[11px] font-mono-code font-semibold uppercase tracking-wider text-[var(--muted)] px-0.5">
+      <!-- Game Phases Breakdown -->
+      <section v-if="store.phases.length" class="shrink-0 flex flex-col gap-2">
+        <h3 class="text-[11px] font-mono-code font-semibold uppercase tracking-wider text-[var(--muted)] px-0.5">
           {{ store.t.review.phasesTitle }}
         </h3>
         <div
-          class="grid gap-2"
+          class="grid gap-2.5"
           :style="{ gridTemplateColumns: `repeat(${store.phases.length}, minmax(0, 1fr))` }"
         >
           <div
             v-for="ph in store.phases"
             :key="ph.phase"
-            class="rounded-[9px] bg-[var(--surface)] border border-[var(--line)] p-2.5 text-center space-y-1"
+            class="rounded-xl bg-[var(--surface)] border border-[var(--line)] p-3 text-center flex flex-col gap-1"
           >
-            <div class="text-[11px] text-[var(--muted)] font-medium">{{ phaseTitle(ph.phase) }}</div>
-            <div class="flex items-center justify-center gap-1.5 font-mono-code font-bold text-[13px]">
+            <div class="text-[11.5px] text-[var(--muted)] font-medium">{{ phaseTitle(ph.phase) }}</div>
+            <div class="flex items-center justify-center gap-1.5 font-mono-code font-bold text-[13.5px]">
               <span :style="{ color: accColor(ph.w) }">{{ ph.w != null ? ph.w.toFixed(0) : '—' }}</span>
               <span class="text-[var(--line)]">/</span>
               <span :style="{ color: accColor(ph.b) }">{{ ph.b != null ? ph.b.toFixed(0) : '—' }}</span>
@@ -207,12 +207,12 @@ function splitFig(san: string): { piece: string | null; rest: string } {
       </section>
 
       <!-- Move Classification Tally -->
-      <section v-if="done > 0" class="space-y-1.5">
-        <h3 class="m-0 text-[11px] font-mono-code font-semibold uppercase tracking-wider text-[var(--muted)] px-0.5">
+      <section v-if="done > 0" class="shrink-0 flex flex-col gap-2">
+        <h3 class="text-[11px] font-mono-code font-semibold uppercase tracking-wider text-[var(--muted)] px-0.5">
           {{ store.t.review.tallyTitle }}
         </h3>
-        <div class="rounded-[10px] bg-[var(--surface)] border border-[var(--line)] overflow-hidden">
-          <div class="grid grid-cols-[3.5rem_1fr_3.5rem] items-center min-h-[30px] border-b border-[var(--line)] bg-[var(--surface-2)] text-[10.5px] font-mono-code uppercase text-[var(--muted)]">
+        <div class="rounded-xl bg-[var(--surface)] border border-[var(--line)] overflow-hidden">
+          <div class="grid grid-cols-[3.5rem_1fr_3.5rem] items-center min-h-[32px] border-b border-[var(--line)] bg-[var(--surface-2)] text-[10.5px] font-mono-code uppercase text-[var(--muted)]">
             <span class="grid place-items-center" :title="whiteName">
               <span class="w-3 h-3 rounded-[3px] border" style="background: var(--ev-w); border-color: var(--line)" />
             </span>
@@ -225,12 +225,12 @@ function splitFig(san: string): { piece: string | null; rest: string } {
           <div
             v-for="cls in TALLY_ORDER"
             :key="cls"
-            class="grid grid-cols-[3.5rem_1fr_3.5rem] items-center min-h-[34px] border-b last:border-b-0 border-[var(--line)]"
+            class="grid grid-cols-[3.5rem_1fr_3.5rem] items-center min-h-[36px] border-b last:border-b-0 border-[var(--line)]"
           >
             <button
               type="button"
               class="py-1.5 text-center font-mono-code font-bold text-[14px] transition hover:bg-[var(--surface-2)]"
-              :class="(store.tally.w[cls] || 0) ? `cls-text-${cls}` : 'text-[var(--line)] pointer-events-none font-normal'"
+              :class="(store.tally.w[cls] || 0) ? `cls-text-${cls}` : 'text-[var(--muted)]/40 pointer-events-none font-normal'"
               @click="store.jumpToNextByClass('w', cls)"
             >
               {{ store.tally.w[cls] || 0 }}
@@ -242,7 +242,7 @@ function splitFig(san: string): { piece: string | null; rest: string } {
             <button
               type="button"
               class="py-1.5 text-center font-mono-code font-bold text-[14px] transition hover:bg-[var(--surface-2)]"
-              :class="(store.tally.b[cls] || 0) ? `cls-text-${cls}` : 'text-[var(--line)] pointer-events-none font-normal'"
+              :class="(store.tally.b[cls] || 0) ? `cls-text-${cls}` : 'text-[var(--muted)]/40 pointer-events-none font-normal'"
               @click="store.jumpToNextByClass('b', cls)"
             >
               {{ store.tally.b[cls] || 0 }}
@@ -252,17 +252,17 @@ function splitFig(san: string): { piece: string | null; rest: string } {
       </section>
 
       <!-- Key Moments list -->
-      <section v-if="store.keyMoments.length" class="space-y-1.5">
-        <h3 class="m-0 text-[11px] font-mono-code font-semibold uppercase tracking-wider text-[var(--muted)] px-0.5">
+      <section v-if="store.keyMoments.length" class="shrink-0 flex flex-col gap-2">
+        <h3 class="text-[11px] font-mono-code font-semibold uppercase tracking-wider text-[var(--muted)] px-0.5">
           {{ store.t.review.keyMomentsTitle }}
         </h3>
-        <div class="space-y-1.5">
+        <div class="flex flex-col gap-2">
           <button
             v-for="km in store.keyMoments"
             :key="km.node.id"
             type="button"
-            class="w-full grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-2.5 px-3 py-2 rounded-[9px] bg-[var(--surface)] border text-left transition hover:border-[var(--accent)]"
-            :class="km.node === store.cur ? 'border-[var(--accent)] bg-[var(--accent-soft)]/30' : 'border-[var(--line)]'"
+            class="w-full grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-2.5 px-3 py-2.5 rounded-xl bg-[var(--surface)] border text-left transition hover:border-[var(--accent)]"
+            :class="km.node === store.cur ? 'border-[var(--accent)] bg-[var(--accent-soft)]/35' : 'border-[var(--line)]'"
             @click="store.go(km.node, { switchToAnalysis: true })"
           >
             <MoveBadge :cls="km.node.review!.cls" size="sm" />
@@ -276,13 +276,13 @@ function splitFig(san: string): { piece: string | null; rest: string } {
               <span>{{ splitFig(km.node.san).rest }}</span>
             </span>
             <span class="text-[12.5px] text-[var(--muted)] truncate">
-              <RichText :text="generateCommentary(km.node, km.node.review!, store.lang).short" />
+              <RichText :text="generateCommentary(km.node, km.node.review!, store.lang).short" :interactive="false" />
             </span>
           </button>
         </div>
       </section>
 
-      <footer class="text-[11px] text-[var(--muted)] leading-snug pt-1 pb-2">
+      <footer class="text-[11.5px] text-[var(--muted)] leading-relaxed pt-1 pb-2">
         {{ store.t.footer }}
         <a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noopener" class="underline ml-1">stockfish.js</a>
       </footer>
