@@ -28,11 +28,11 @@ const note = ref('');
 
 const boardEl = ref<HTMLElement | null>(null);
 const shotCanvasEl = ref<HTMLCanvasElement | null>(null);
-const frameEl = ref<HTMLElement | null>(null);
+const shotWrapEl = ref<HTMLElement | null>(null);
 
 interface ShotState {
   canvas: HTMLCanvasElement | null;
-  rect: Vision.BoardRect | null;
+  quad: Vision.BoardQuad | null;
   view: { x: number; y: number; w: number; h: number } | null;
   found: boolean;
   probs: Float32Array[] | null;
@@ -61,9 +61,10 @@ let frameDrag: {
   id: number;
   x0: number;
   y0: number;
-  r0: Vision.BoardRect;
-  resize: boolean;
-  k: number;
+  q0: Vision.BoardQuad;
+  cornerIdx: number; // -1 = move entire quad, 0..3 = drag individual corner
+  kx: number;
+  ky: number;
 } | null = null;
 
 const edIdx = (sq: string) => (8 - +sq[1]) * 8 + (sq.charCodeAt(0) - 97);
@@ -333,12 +334,12 @@ function analyzePosition() {
   store.loadEmptyBoard(fen, fl);
 }
 
-// Screenshot recognition workflow
+// Screenshot recognition workflow (supports screenshots & tilted/curved monitor photos)
 async function handleScreenshot(blob: Blob) {
   const gen = ++shotGen;
   const s: ShotState = {
     canvas: null,
-    rect: null,
+    quad: null,
     view: null,
     found: false,
     probs: null,
@@ -362,26 +363,30 @@ async function handleScreenshot(blob: Blob) {
 
   const W = s.canvas.width;
   const H = s.canvas.height;
-  const found = Vision.detect(s.canvas);
-  s.found = !!(found && Vision.isChecker(s.canvas, found));
-  s.rect = s.found && found
-    ? { x: found.x, y: found.y, s: found.s }
-    : (() => {
-        const side = Math.min(W, H);
-        return { x: (W - side) / 2, y: (H - side) / 2, s: side / 8 };
-      })();
-
-  if (s.found) {
-    const r = s.rect;
-    const vx = Math.max(0, Math.floor(r.x - 1.2 * r.s));
-    const vy = Math.max(0, Math.floor(r.y - 1.2 * r.s));
+  const detected = Vision.detectQuad(s.canvas);
+  s.found = !!detected;
+  if (detected) {
+    s.quad = detected;
+    const xs = detected.corners.map((p) => p.x);
+    const ys = detected.corners.map((p) => p.y);
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...xs);
+    const minY = Math.min(...ys);
+    const maxY = Math.max(...ys);
+    const pad = Math.max(maxX - minX, maxY - minY) * 0.16;
+    const vx = Math.max(0, Math.floor(minX - pad));
+    const vy = Math.max(0, Math.floor(minY - pad));
     s.view = {
       x: vx,
       y: vy,
-      w: Math.min(W, Math.ceil(r.x + 9.2 * r.s)) - vx,
-      h: Math.min(H, Math.ceil(r.y + 9.2 * r.s)) - vy,
+      w: Math.min(W, Math.ceil(maxX + pad)) - vx,
+      h: Math.min(H, Math.ceil(maxY + pad)) - vy,
     };
   } else {
+    const side = Math.min(W, H) * 0.78;
+    const x0 = (W - side) / 2;
+    const y0 = (H - side) / 2;
+    s.quad = Vision.rectToQuad({ x: x0, y: y0, s: side / 8 });
     s.view = { x: 0, y: 0, w: W, h: H };
   }
 
@@ -405,7 +410,7 @@ function drawShotPreview() {
 
 async function recognizeShot(gen = shotGen) {
   const s = shot.value;
-  if (!s || !s.canvas || !s.rect) return;
+  if (!s || !s.canvas || !s.quad) return;
   shot.value = { ...s, busy: true, status: store.t.editor.shotRecognizing };
   try {
     await Vision.loadNet();
@@ -418,8 +423,8 @@ async function recognizeShot(gen = shotGen) {
   await new Promise((r) => setTimeout(r, 0));
   if (gen !== shotGen) return;
   const curShot = shot.value;
-  if (!curShot || !curShot.canvas || !curShot.rect) return;
-  const probs = Vision.classify(curShot.canvas, curShot.rect);
+  if (!curShot || !curShot.canvas || !curShot.quad) return;
+  const probs = Vision.classifyQuad(curShot.canvas, curShot.quad);
   let flipped = curShot.flipped;
   let flipSure = curShot.flipSure;
   if (!curShot.userFlip) {
@@ -465,35 +470,74 @@ function onShotFile(e: Event) {
   if (f) handleScreenshot(f);
 }
 
-const frameStyle = computed(() => {
+const quadOverlay = computed(() => {
   const s = shot.value;
-  if (!s || !s.view || !s.rect) return {};
-  return {
-    left: `${((s.rect.x - s.view.x) / s.view.w) * 100}%`,
-    top: `${((s.rect.y - s.view.y) / s.view.h) * 100}%`,
-    width: `${((8 * s.rect.s) / s.view.w) * 100}%`,
-    height: `${((8 * s.rect.s) / s.view.h) * 100}%`,
+  if (!s || !s.view || !s.quad) return null;
+  const v = s.view;
+  const q = s.quad;
+  const H = Vision.solveHomography(q.corners);
+  const toPct = (pt: Vision.Pt) => ({
+    x: ((pt.x - v.x) / v.w) * 100,
+    y: ((pt.y - v.y) / v.h) * 100,
+  });
+
+  const N = 12;
+  const sampleEdge = (fn: (t: number) => [number, number]) => {
+    const pts: { x: number; y: number }[] = [];
+    for (let i = 0; i <= N; i++) {
+      const [u, vv] = fn(i / N);
+      pts.push(toPct(Vision.boardUvToImage(q, u, vv, H)));
+    }
+    return pts;
   };
+
+  // Perimeter path (clockwise: top -> right -> bottom -> left)
+  const topPts = sampleEdge((t) => [t, 0]);
+  const rightPts = sampleEdge((t) => [1, t]).slice(1);
+  const botPts = sampleEdge((t) => [1 - t, 1]).slice(1);
+  const leftPts = sampleEdge((t) => [0, 1 - t]).slice(1, -1);
+  const peri = [...topPts, ...rightPts, ...botPts, ...leftPts];
+  const boardPath =
+    peri.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' ') + ' Z';
+  const scrimPath = `M0,0 H100 V100 H0 Z ${boardPath}`;
+
+  // 7 internal vertical + 7 internal horizontal grid lines
+  const gridLines: string[] = [];
+  for (let k = 1; k <= 7; k++) {
+    const u = k / 8;
+    const vPts = sampleEdge((t) => [u, t]);
+    gridLines.push(vPts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' '));
+    const hPts = sampleEdge((t) => [t, u]);
+    gridLines.push(hPts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' '));
+  }
+
+  const handles = q.corners.map((c) => toPct(c));
+  return { boardPath, scrimPath, gridLines, handles };
 });
 
-function onFrameDown(e: PointerEvent) {
+function onFrameDown(e: PointerEvent, cornerIdx: number) {
   const s = shot.value;
   const cv = shotCanvasEl.value;
-  if (!s || !s.rect || !s.view || !cv || s.busy) return;
+  if (!s || !s.quad || !s.view || !cv || s.busy) return;
   e.preventDefault();
+  e.stopPropagation();
   try {
-    frameEl.value?.setPointerCapture(e.pointerId);
+    shotWrapEl.value?.setPointerCapture(e.pointerId);
   } catch {
     /* ignore */
   }
-  const target = e.target as HTMLElement;
+  const rect = cv.getBoundingClientRect();
   frameDrag = {
     id: e.pointerId,
     x0: e.clientX,
     y0: e.clientY,
-    r0: { ...s.rect },
-    resize: !!target.closest('[data-handle]'),
-    k: s.view.w / cv.getBoundingClientRect().width,
+    q0: {
+      ...s.quad,
+      corners: s.quad.corners.map((p) => ({ ...p })) as [Vision.Pt, Vision.Pt, Vision.Pt, Vision.Pt],
+    },
+    cornerIdx,
+    kx: s.view.w / Math.max(1, rect.width),
+    ky: s.view.h / Math.max(1, rect.height),
   };
 }
 
@@ -501,22 +545,27 @@ function onFrameMove(e: PointerEvent) {
   const s = shot.value;
   if (!frameDrag || e.pointerId !== frameDrag.id || !s || !s.view) return;
   const v = s.view;
-  const right = v.x + v.w;
-  const bottom = v.y + v.h;
-  const dx = (e.clientX - frameDrag.x0) * frameDrag.k;
-  const dy = (e.clientY - frameDrag.y0) * frameDrag.k;
-  const r = frameDrag.r0;
-  if (frameDrag.resize) {
-    const side = Math.max(32, Math.min(8 * r.s + Math.max(dx, dy), right - r.x, bottom - r.y));
-    shot.value = { ...s, rect: { x: r.x, y: r.y, s: side / 8 } };
-  } else {
+  const dx = (e.clientX - frameDrag.x0) * frameDrag.kx;
+  const dy = (e.clientY - frameDrag.y0) * frameDrag.ky;
+  const clampX = (x: number) => Math.max(v.x, Math.min(v.x + v.w, x));
+  const clampY = (y: number) => Math.max(v.y, Math.min(v.y + v.h, y));
+
+  if (frameDrag.cornerIdx >= 0) {
+    const corners = frameDrag.q0.corners.map((p, idx) =>
+      idx === frameDrag!.cornerIdx ? { x: clampX(p.x + dx), y: clampY(p.y + dy) } : { ...p },
+    ) as [Vision.Pt, Vision.Pt, Vision.Pt, Vision.Pt];
     shot.value = {
       ...s,
-      rect: {
-        x: Math.min(Math.max(r.x + dx, v.x - r.s), right - 7 * r.s),
-        y: Math.min(Math.max(r.y + dy, v.y - r.s), bottom - 7 * r.s),
-        s: r.s,
-      },
+      quad: { corners, bowTop: 0, bowBot: 0, curveX: 0 },
+    };
+  } else {
+    const corners = frameDrag.q0.corners.map((p) => ({
+      x: clampX(p.x + dx),
+      y: clampY(p.y + dy),
+    })) as [Vision.Pt, Vision.Pt, Vision.Pt, Vision.Pt];
+    shot.value = {
+      ...s,
+      quad: { ...frameDrag.q0, corners },
     };
   }
 }
@@ -525,8 +574,10 @@ function onFrameUp(e: PointerEvent) {
   if (!frameDrag || e.pointerId !== frameDrag.id) return;
   const moved = Math.hypot(e.clientX - frameDrag.x0, e.clientY - frameDrag.y0) > 2;
   frameDrag = null;
-  if (moved && shot.value) {
-    shot.value = { ...shot.value, found: true };
+  if (moved && shot.value && shot.value.canvas && shot.value.quad) {
+    // Auto-straighten curved-monitor bow to fit the newly positioned 4 corners!
+    const refined = Vision.refineCurvature(shot.value.canvas, shot.value.quad);
+    shot.value = { ...shot.value, quad: refined, found: true };
     recognizeShot();
   }
 }
@@ -559,30 +610,52 @@ const botPaletteColor = computed<Color>(() => (flip.value ? 'b' : 'w'));
       </div>
 
       <div class="p-5 flex flex-col gap-3.5">
-        <!-- Screenshot preview & frame -->
+        <!-- Screenshot preview & 4-corner perspective/curved frame -->
         <div v-if="shot" class="flex flex-col gap-2.5 pb-3 border-b border-[var(--line)]">
-          <div v-if="shot.canvas" class="relative inline-block max-w-full leading-none overflow-hidden rounded-lg border border-[var(--line)]">
+          <div
+            v-if="shot.canvas"
+            ref="shotWrapEl"
+            class="relative inline-block self-center max-w-full leading-none overflow-hidden rounded-lg border border-[var(--line)] touch-none select-none"
+            @pointermove="onFrameMove"
+            @pointerup="onFrameUp"
+            @pointercancel="onFrameUp"
+          >
             <canvas ref="shotCanvasEl" class="block max-w-full max-h-[38vh]" />
-            <div
-              ref="frameEl"
-              class="absolute box-border border-2 border-[var(--accent)] cursor-move touch-none"
-              :style="{
-                ...frameStyle,
-                boxShadow: '0 0 0 9999px rgba(0,0,0,0.4)',
-                backgroundImage:
-                  'linear-gradient(to right, rgba(255,255,255,.7) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,.7) 1px, transparent 1px)',
-                backgroundSize: '12.5% 12.5%',
-              }"
-              @pointerdown="onFrameDown"
-              @pointermove="onFrameMove"
-              @pointerup="onFrameUp"
-              @pointercancel="onFrameUp"
+            <svg
+              v-if="quadOverlay"
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              class="absolute inset-0 w-full h-full pointer-events-none"
             >
-              <span
-                data-handle
-                class="absolute -right-0.5 -bottom-0.5 w-5 h-5 rounded-tl-md bg-[var(--accent)] cursor-nwse-resize"
+              <path :d="quadOverlay.scrimPath" fill="rgba(0,0,0,0.42)" fill-rule="evenodd" />
+              <path
+                v-for="(line, li) in quadOverlay.gridLines"
+                :key="li"
+                :d="line"
+                fill="none"
+                stroke="rgba(255,255,255,0.68)"
+                stroke-width="0.32"
+                vector-effect="non-scaling-stroke"
               />
-            </div>
+              <path
+                :d="quadOverlay.boardPath"
+                fill="transparent"
+                stroke="var(--accent)"
+                stroke-width="2"
+                vector-effect="non-scaling-stroke"
+                class="pointer-events-auto cursor-move"
+                @pointerdown="onFrameDown($event, -1)"
+              />
+            </svg>
+            <button
+              v-for="(pt, ci) in quadOverlay?.handles || []"
+              :key="ci"
+              type="button"
+              :data-corner="ci"
+              class="absolute -translate-x-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-[var(--accent)] border-2 border-white shadow-md cursor-grab active:cursor-grabbing touch-none"
+              :style="{ left: `${pt.x}%`, top: `${pt.y}%` }"
+              @pointerdown="onFrameDown($event, ci)"
+            />
           </div>
           <p class="text-[12.5px] text-[var(--muted)]">{{ shot.status }}</p>
           <div v-if="shot.canvas" class="flex flex-wrap items-center gap-3">
