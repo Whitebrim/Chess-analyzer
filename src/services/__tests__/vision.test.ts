@@ -21,9 +21,11 @@ describe('vision.ts PCN2 float16 CNN loader, curved geometry & inference', () =>
       expect(net.version).toBe(2);
       expect(net.weights.length).toBe(14);
       for (const layer of net.weights) {
+        let nonFinite = 0;
         for (let i = 0; i < layer.length; i++) {
-          expect(Number.isFinite(layer[i])).toBe(true);
+          if (!Number.isFinite(layer[i])) nonFinite++;
         }
+        expect(nonFinite).toBe(0);
       }
     }
   });
