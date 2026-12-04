@@ -36,12 +36,79 @@ function pickPending(txt: string) {
   else if (res.error) importError.value = res.error;
 }
 
+const MAX_PGN_FILE_BYTES = 2 * 1024 * 1024; // 2 MB
+
+function hasImageMagic(bytes: Uint8Array): boolean {
+  if (bytes.length < 4) return false;
+  // PNG: 89 50 4E 47
+  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return true;
+  // JPEG: FF D8 FF
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return true;
+  // GIF: 47 49 46 38
+  if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) return true;
+  // BMP: 42 4D
+  if (bytes[0] === 0x42 && bytes[1] === 0x4d) return true;
+  // WebP: RIFF....WEBP
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+    bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50
+  ) return true;
+  // HEIC / AVIF: ....ftyp
+  if (
+    bytes.length >= 8 &&
+    bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70
+  ) return true;
+  return false;
+}
+
+function looksBinary(bytes: Uint8Array): boolean {
+  if (!bytes.length) return false;
+  let weird = 0;
+  for (let i = 0; i < bytes.length; i++) {
+    const b = bytes[i];
+    if (b === 0) return true; // NUL byte -> definitely binary
+    if (b < 0x09 || (b > 0x0d && b < 0x20)) weird++;
+  }
+  return weird / bytes.length > 0.1;
+}
+
 async function onPgnFile(e: Event) {
   const input = e.target as HTMLInputElement;
   const f = input.files?.[0];
   input.value = '';
   if (!f) return;
+  importError.value = '';
+  pending.value = [];
+
   try {
+    // 1. Read ONLY the first 4 KB header before touching the full file (instant even on 50 MB photos!)
+    const headBuf = await f.slice(0, 4096).arrayBuffer();
+    const head = new Uint8Array(headBuf);
+
+    // If user accidentally picked a PNG/JPG/WebP/HEIC image instead of a .pgn file, open board recognizer!
+    const isImg =
+      f.type.startsWith('image/') ||
+      /\.(png|jpe?g|webp|gif|bmp|heic|heif|avif|tiff?)$/i.test(f.name) ||
+      hasImageMagic(head);
+    if (isImg) {
+      store.showToast(store.t.games.redirectedImageToast);
+      store.openEditorWithShot(f);
+      return;
+    }
+
+    // 2. Reject oversized files BEFORE decoding into a JS string
+    if (f.size > MAX_PGN_FILE_BYTES) {
+      importError.value = store.t.games.errTooLarge;
+      return;
+    }
+
+    // 3. Reject any other binary file (PDF, ZIP, video, etc.)
+    if (looksBinary(head)) {
+      importError.value = store.t.games.errBinaryFile;
+      return;
+    }
+
     draft.value = await f.text();
     submitImport();
   } catch {

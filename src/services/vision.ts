@@ -531,26 +531,37 @@ export function detect(src: HTMLCanvasElement): BoardRect | null {
 
 // --- Curved-Monitor & Perspective Board Alignment / Unwarping ---
 
-interface GraySampleBuf {
+interface RgbSampleBuf {
+  d: Uint8ClampedArray;
   g: Float32Array;
   w: number;
   h: number;
   scale: number; // scaled / src
 }
 
-function makeGrayBuf(src: HTMLCanvasElement, maxDim = 900): GraySampleBuf {
+function makeRgbBuf(src: HTMLCanvasElement, maxDim = 900): RgbSampleBuf {
   const scale = Math.min(1, maxDim / Math.max(src.width, src.height));
   const w = Math.max(16, Math.round(src.width * scale));
   const h = Math.max(16, Math.round(src.height * scale));
-  return { g: grayOf(src, 0, 0, src.width, src.height, w, h), w, h, scale };
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(src, 0, 0, src.width, src.height, 0, 0, w, h);
+  const d = ctx.getImageData(0, 0, w, h).data;
+  const g = new Float32Array(w * h);
+  for (let i = 0, j = 0; i < g.length; i++, j += 4) {
+    g[i] = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2];
+  }
+  return { d, g, w, h, scale };
 }
 
-function sampleGrayBilinear(buf: GraySampleBuf, xSrc: number, ySrc: number): number {
+function sampleGrayBilinear(buf: RgbSampleBuf, xSrc: number, ySrc: number): number {
   const x = xSrc * buf.scale - 0.5;
   const y = ySrc * buf.scale - 0.5;
   const x0 = Math.floor(x);
   const y0 = Math.floor(y);
-  if (x0 < 0 || y0 < 0 || x0 + 1 >= buf.w || y0 + 1 >= buf.h) return 128;
+  if (x0 < 0 || y0 < 0 || x0 + 1 >= buf.w || y0 + 1 >= buf.h) return -1;
   const fx = x - x0;
   const fy = y - y0;
   const i00 = y0 * buf.w + x0;
@@ -559,62 +570,259 @@ function sampleGrayBilinear(buf: GraySampleBuf, xSrc: number, ySrc: number): num
   return a * (1 - fy) + b * fy;
 }
 
-/**
- * Evaluate how sharply a curved BoardQuad aligns with the 7 internal vertical & 7 internal
- * horizontal alternating-polarity checkerboard boundaries.
- */
-function gridLineScore(buf: GraySampleBuf, quad: BoardQuad): number {
-  const H = solveHomography(quad.corners);
-  const du = 0.012;
-  const samples = 40;
-  let score = 0;
+function sampleRgbNearest(buf: RgbSampleBuf, xSrc: number, ySrc: number, out: [number, number, number]): boolean {
+  const x = Math.round(xSrc * buf.scale);
+  const y = Math.round(ySrc * buf.scale);
+  if (x < 0 || y < 0 || x >= buf.w || y >= buf.h) return false;
+  const i = (y * buf.w + x) * 4;
+  out[0] = buf.d[i];
+  out[1] = buf.d[i + 1];
+  out[2] = buf.d[i + 2];
+  return true;
+}
 
-  // 7 internal vertical lines u = k/8
+interface CheckerMetrics {
+  ok: boolean;
+  agree: number;
+  goodCount: number;
+  minRowAgree: number;
+  minColAgree: number;
+  abDist: number;
+  purityScore: number;
+}
+
+/**
+ * Fast 64-square checkerboard validator using corner-interior samples (avoids center pieces!)
+ * and enforcing per-row & per-column agreement + color consistency so browser tabs/bezels
+ * can never sneak in as row 0 or row 7.
+ */
+function checkerMetricsFast(buf: RgbSampleBuf, quad: BoardQuad): CheckerMetrics {
+  const H = solveHomography(quad.corners);
+  // 4 near-corner sample offsets inside each square (avoids piece silhouettes in the middle)
+  const offs: [number, number][] = [
+    [0.14, 0.14],
+    [0.86, 0.14],
+    [0.14, 0.86],
+    [0.86, 0.86],
+  ];
+  const medR = new Float32Array(64);
+  const medG = new Float32Array(64);
+  const medB = new Float32Array(64);
+  const validSq = new Uint8Array(64);
+  const tmp: [number, number, number] = [0, 0, 0];
+  const rs = [0, 0, 0, 0];
+  const gs = [0, 0, 0, 0];
+  const bs = [0, 0, 0, 0];
+
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      let cnt = 0;
+      for (let oi = 0; oi < 4; oi++) {
+        const pt = boardUvToImage(quad, (c + offs[oi][0]) / 8, (r + offs[oi][1]) / 8, H);
+        if (sampleRgbNearest(buf, pt.x, pt.y, tmp)) {
+          rs[cnt] = tmp[0];
+          gs[cnt] = tmp[1];
+          bs[cnt] = tmp[2];
+          cnt++;
+        }
+      }
+      const idx = r * 8 + c;
+      if (cnt < 3) {
+        validSq[idx] = 0;
+        continue;
+      }
+      validSq[idx] = 1;
+      // Fast median of 3 or 4 samples
+      const subR = rs.slice(0, cnt).sort((a, b) => a - b);
+      const subG = gs.slice(0, cnt).sort((a, b) => a - b);
+      const subB = bs.slice(0, cnt).sort((a, b) => a - b);
+      const mid = cnt >> 1;
+      medR[idx] = cnt === 4 ? (subR[1] + subR[2]) * 0.5 : subR[mid];
+      medG[idx] = cnt === 4 ? (subG[1] + subG[2]) * 0.5 : subG[mid];
+      medB[idx] = cnt === 4 ? (subB[1] + subB[2]) * 0.5 : subB[mid];
+    }
+  }
+
+  const parColor = (par: number): [number, number, number] => {
+    const ar: number[] = [];
+    const ag: number[] = [];
+    const ab: number[] = [];
+    for (let v = 0; v < 64; v++) {
+      if (!validSq[v]) continue;
+      if ((((v >> 3) + (v & 7)) & 1) === par) {
+        ar.push(medR[v]);
+        ag.push(medG[v]);
+        ab.push(medB[v]);
+      }
+    }
+    if (!ar.length) return [128, 128, 128];
+    ar.sort((a, b) => a - b);
+    ag.sort((a, b) => a - b);
+    ab.sort((a, b) => a - b);
+    const m = ar.length >> 1;
+    return [ar[m], ag[m], ab[m]];
+  };
+
+  const A = parColor(0);
+  const B = parColor(1);
+  const abDist = Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]);
+  const maxAllowedErr = Math.max(46, abDist * 1.15);
+
+  const rowGood = new Int32Array(8);
+  const colGood = new Int32Array(8);
+  let goodCount = 0;
+  let errSum = 0;
+
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const idx = r * 8 + c;
+      if (!validSq[idx]) {
+        errSum += 90;
+        continue;
+      }
+      const exp = ((r + c) & 1) === 0 ? A : B;
+      const oth = ((r + c) & 1) === 0 ? B : A;
+      const dExp = Math.hypot(medR[idx] - exp[0], medG[idx] - exp[1], medB[idx] - exp[2]);
+      const dOth = Math.hypot(medR[idx] - oth[0], medG[idx] - oth[1], medB[idx] - oth[2]);
+      errSum += Math.min(dExp, 90);
+      if (dExp < dOth && dExp <= maxAllowedErr) {
+        goodCount++;
+        rowGood[r]++;
+        colGood[c]++;
+      }
+    }
+  }
+
+  let minRowAgree = 8;
+  let minColAgree = 8;
+  let edgePenalty = 0;
+  for (let i = 0; i < 8; i++) {
+    if (rowGood[i] < minRowAgree) minRowAgree = rowGood[i];
+    if (colGood[i] < minColAgree) minColAgree = colGood[i];
+  }
+  if (rowGood[0] < 5) edgePenalty += (5 - rowGood[0]) * 6;
+  if (rowGood[7] < 5) edgePenalty += (5 - rowGood[7]) * 6;
+  if (colGood[0] < 5) edgePenalty += (5 - colGood[0]) * 6;
+  if (colGood[7] < 5) edgePenalty += (5 - colGood[7]) * 6;
+
+  const agree = goodCount / 64;
+  const ok = abDist >= 12 && agree >= 0.76 && minRowAgree >= 5 && minColAgree >= 5;
+  const purityScore =
+    goodCount * 1.4 - (errSum / 64) * 0.45 + Math.min(abDist, 85) * 0.35 - edgePenalty;
+
+  return { ok, agree, goodCount, minRowAgree, minColAgree, abDist, purityScore };
+}
+
+/**
+ * Signed checkerboard boundary alignment score: measures alternating-polarity luminance steps
+ * across all 7 internal vertical & 7 internal horizontal lines (resistant to mossy/textured squares!).
+ */
+function signedGridScore(buf: RgbSampleBuf, quad: BoardQuad): number {
+  const H = solveHomography(quad.corners);
+  const du = 0.014;
+  const perSq = 4;
+  let total = 0;
+
+  // 7 internal vertical boundaries u = k/8
   for (let k = 1; k <= 7; k++) {
     const u = k / 8;
-    let pos = 0;
-    let neg = 0;
-    for (let j = 0; j < samples; j++) {
-      const v = (j + 0.5) / samples;
-      // Skip right near horizontal grid intersections where corners sit
-      const vf = (v * 8) % 1;
-      if (vf < 0.14 || vf > 0.86) continue;
-      const pL = boardUvToImage(quad, u - du, v, H);
-      const pR = boardUvToImage(quad, u + du, v, H);
-      const d = sampleGrayBilinear(buf, pR.x, pR.y) - sampleGrayBilinear(buf, pL.x, pL.y);
-      if (d > 0) pos += d;
-      else neg -= d;
+    let signed = 0;
+    for (let r = 0; r < 8; r++) {
+      const sign = ((r + k) & 1) === 0 ? 1 : -1;
+      for (let j = 0; j < perSq; j++) {
+        const v = (r + 0.18 + (j / (perSq - 1)) * 0.64) / 8;
+        const pL = boardUvToImage(quad, u - du, v, H);
+        const pR = boardUvToImage(quad, u + du, v, H);
+        const gL = sampleGrayBilinear(buf, pL.x, pL.y);
+        const gR = sampleGrayBilinear(buf, pR.x, pR.y);
+        if (gL < 0 || gR < 0) continue;
+        // Clamp individual step to avoid a single bright piece edge dominating the whole line
+        const diff = Math.max(-55, Math.min(55, gR - gL));
+        signed += sign * diff;
+      }
     }
-    score += Math.sqrt(pos * neg);
+    total += Math.abs(signed) / (8 * perSq);
   }
 
-  // 7 internal horizontal lines v = k/8
+  // 7 internal horizontal boundaries v = k/8
   for (let k = 1; k <= 7; k++) {
     const v = k / 8;
-    let pos = 0;
-    let neg = 0;
-    for (let j = 0; j < samples; j++) {
-      const u = (j + 0.5) / samples;
-      const uf = (u * 8) % 1;
-      if (uf < 0.14 || uf > 0.86) continue;
-      const pU = boardUvToImage(quad, u, v - du, H);
-      const pD = boardUvToImage(quad, u, v + du, H);
-      const d = sampleGrayBilinear(buf, pD.x, pD.y) - sampleGrayBilinear(buf, pU.x, pU.y);
-      if (d > 0) pos += d;
-      else neg -= d;
+    let signed = 0;
+    for (let c = 0; c < 8; c++) {
+      const sign = ((c + k) & 1) === 0 ? 1 : -1;
+      for (let j = 0; j < perSq; j++) {
+        const u = (c + 0.18 + (j / (perSq - 1)) * 0.64) / 8;
+        const pU = boardUvToImage(quad, u, v - du, H);
+        const pD = boardUvToImage(quad, u, v + du, H);
+        const gU = sampleGrayBilinear(buf, pU.x, pU.y);
+        const gD = sampleGrayBilinear(buf, pD.x, pD.y);
+        if (gU < 0 || gD < 0) continue;
+        const diff = Math.max(-55, Math.min(55, gD - gU));
+        signed += sign * diff;
+      }
     }
-    score += Math.sqrt(pos * neg);
+    total += Math.abs(signed) / (8 * perSq);
   }
 
-  return score / 14;
+  return total / 14;
+}
+
+/** Combined objective for corner + curvature fitting: sharp alternating internal grid + clean 64-square perimeter purity. */
+function boardFitScore(buf: RgbSampleBuf, quad: BoardQuad): number {
+  const gs = signedGridScore(buf, quad);
+  const cm = checkerMetricsFast(buf, quad);
+  return gs * 3.0 + cm.purityScore * 0.55;
+}
+
+/**
+ * Snap a candidate 8x8 quad by integer square shifts (dr, dc in [-2..+2]) so outer rows/cols
+ * never accidentally land on browser tabs, bookmarks, or taskbars.
+ */
+function snapToExact8x8(buf: RgbSampleBuf, quad: BoardQuad): BoardQuad {
+  const H = solveHomography(quad.corners);
+  let best = quad;
+  let bestScore = -1e9;
+
+  for (let dr = -2; dr <= 2; dr++) {
+    for (let dc = -2; dc <= 2; dc++) {
+      const u0 = dc / 8;
+      const v0 = dr / 8;
+      const u1 = 1 + dc / 8;
+      const v1 = 1 + dr / 8;
+      const corners: [Pt, Pt, Pt, Pt] = [
+        boardUvToImage(quad, u0, v0, H),
+        boardUvToImage(quad, u1, v0, H),
+        boardUvToImage(quad, u1, v1, H),
+        boardUvToImage(quad, u0, v1, H),
+      ];
+      // Reject shifts that push corners way outside the image
+      if (
+        corners.some(
+          (p) => p.x < -buf.w / buf.scale * 0.05 || p.y < -buf.h / buf.scale * 0.05 ||
+            p.x > (buf.w / buf.scale) * 1.05 || p.y > (buf.h / buf.scale) * 1.05,
+        )
+      ) {
+        continue;
+      }
+      const cand: BoardQuad = { ...quad, corners };
+      const cm = checkerMetricsFast(buf, cand);
+      const gs = signedGridScore(buf, cand);
+      const sc = (cm.ok ? 200 : 0) + cm.purityScore + gs * 2.2;
+      if (sc > bestScore) {
+        bestScore = sc;
+        best = { ...cand, score: sc };
+      }
+    }
+  }
+  return best;
 }
 
 /**
  * Automatically detect and straighten curved-monitor bow (top/bottom arch & horizontal foreshortening)
  * on an already-framed 4-corner quad. Leaves flat screenshots strictly untouched (0, 0, 0).
  */
-export function refineCurvature(src: HTMLCanvasElement, quad: BoardQuad, bufIn?: GraySampleBuf): BoardQuad {
-  const buf = bufIn || makeGrayBuf(src, 900);
+export function refineCurvature(src: HTMLCanvasElement, quad: BoardQuad, bufIn?: RgbSampleBuf): BoardQuad {
+  const buf = bufIn || makeRgbBuf(src, 900);
   const flat: BoardQuad = {
     corners: quad.corners.map((p) => ({ ...p })) as [Pt, Pt, Pt, Pt],
     bowTop: 0,
@@ -622,15 +830,15 @@ export function refineCurvature(src: HTMLCanvasElement, quad: BoardQuad, bufIn?:
     curveX: 0,
     score: quad.score,
   };
-  const baseScore = gridLineScore(buf, flat);
+  const baseScore = boardFitScore(buf, flat);
   let best = { ...flat };
   let bestScore = baseScore;
 
-  // Coarse search: coupled bow (typical curved monitor viewed from above/below) + barrel + curveX
-  for (const bt of [-0.045, -0.025, -0.012, 0, 0.012, 0.025, 0.045]) {
+  // Coarse search: coupled bow (curved monitor viewed from above/below) + barrel
+  for (const bt of [-0.04, -0.022, -0.01, 0, 0.01, 0.022, 0.04]) {
     for (const bb of [bt, -bt, 0]) {
       const cand: BoardQuad = { ...flat, bowTop: bt, bowBot: bb, curveX: 0 };
-      const sc = gridLineScore(buf, cand);
+      const sc = boardFitScore(buf, cand);
       if (sc > bestScore) {
         bestScore = sc;
         best = cand;
@@ -639,14 +847,14 @@ export function refineCurvature(src: HTMLCanvasElement, quad: BoardQuad, bufIn?:
   }
 
   // Coordinate refinement around best (bowTop, bowBot, curveX)
-  for (const step of [0.012, 0.005]) {
+  for (const step of [0.01, 0.004]) {
     for (const key of ['bowTop', 'bowBot', 'curveX'] as const) {
       const scaleStep = key === 'curveX' ? step * 2.5 : step;
       const lim = key === 'curveX' ? 0.14 : 0.065;
       for (const dir of [-1, 1]) {
         const nextVal = Math.max(-lim, Math.min(lim, best[key] + dir * scaleStep));
         const cand: BoardQuad = { ...best, [key]: nextVal };
-        const sc = gridLineScore(buf, cand);
+        const sc = boardFitScore(buf, cand);
         if (sc > bestScore) {
           bestScore = sc;
           best = cand;
@@ -655,44 +863,67 @@ export function refineCurvature(src: HTMLCanvasElement, quad: BoardQuad, bufIn?:
     }
   }
 
-  // Only adopt curvature if it clearly improves alignment over a flat homography (+6%)
-  if (bestScore < baseScore * 1.06) {
+  // Only adopt curvature if it clearly improves alignment over a flat homography (+3.5%)
+  if (bestScore < baseScore * 1.035) {
     return { ...flat, score: baseScore };
   }
   return { ...best, score: bestScore };
 }
 
-/** Fine-tune the 4 quad corners locally (captures trapezoid keystone on angled phone photos). */
-function refineCorners(buf: GraySampleBuf, quad: BoardQuad): BoardQuad {
+/** Fine-tune the 4 quad corners (coupled edges + individual corners for trapezoid keystone on curved monitor photos). */
+function refineCorners(buf: RgbSampleBuf, quad: BoardQuad): BoardQuad {
   const [tl, tr, br, bl] = quad.corners;
   const span = Math.hypot(tr.x - tl.x, tr.y - tl.y) || 100;
   let best: BoardQuad = {
     ...quad,
     corners: [tl, tr, br, bl].map((p) => ({ ...p })) as [Pt, Pt, Pt, Pt],
   };
-  let bestScore = gridLineScore(buf, best);
+  let bestScore = boardFitScore(buf, best);
 
-  for (const frac of [0.025, 0.01]) {
-    const step = span * frac;
+  const tryMove = (deltas: [number, number][]) => {
+    const corners = best.corners.map((p, i) => ({
+      x: p.x + deltas[i][0],
+      y: p.y + deltas[i][1],
+    })) as [Pt, Pt, Pt, Pt];
+    const cand: BoardQuad = { ...best, corners };
+    const sc = boardFitScore(buf, cand);
+    if (sc > bestScore) {
+      bestScore = sc;
+      best = cand;
+      return true;
+    }
+    return false;
+  };
+
+  for (const frac of [0.035, 0.018, 0.009, 0.004]) {
+    const d = span * frac;
+    // 1. Coupled edge & trapezoid adjustments (fixes aspect ratio & keystone fast!)
+    for (const s of [-d, d]) {
+      tryMove([[0, s], [0, s], [0, 0], [0, 0]]); // top edge Y
+      tryMove([[0, 0], [0, 0], [0, s], [0, s]]); // bottom edge Y
+      tryMove([[s, 0], [0, 0], [0, 0], [s, 0]]); // left edge X
+      tryMove([[0, 0], [s, 0], [s, 0], [0, 0]]); // right edge X
+      tryMove([[s, 0], [-s, 0], [0, 0], [0, 0]]); // top width (trapezoid!)
+      tryMove([[0, 0], [0, 0], [-s, 0], [s, 0]]); // bottom width (trapezoid!)
+      tryMove([[0, s], [0, -s], [0, 0], [0, 0]]); // top slope!
+      tryMove([[0, 0], [0, 0], [0, s], [0, -s]]); // bottom slope!
+    }
+    // 2. Individual corner refinement
     for (let ci = 0; ci < 4; ci++) {
       for (const [dx, dy] of [
-        [step, 0],
-        [-step, 0],
-        [0, step],
-        [0, -step],
+        [d, 0],
+        [-d, 0],
+        [0, d],
+        [0, -d],
       ]) {
-        const corners = best.corners.map((p, i) => (i === ci ? { x: p.x + dx, y: p.y + dy } : { ...p })) as [
-          Pt,
-          Pt,
-          Pt,
-          Pt,
+        const deltas: [number, number][] = [
+          [0, 0],
+          [0, 0],
+          [0, 0],
+          [0, 0],
         ];
-        const cand: BoardQuad = { ...best, corners };
-        const sc = gridLineScore(buf, cand);
-        if (sc > bestScore) {
-          bestScore = sc;
-          best = cand;
-        }
+        deltas[ci] = [dx, dy];
+        tryMove(deltas);
       }
     }
   }
@@ -714,13 +945,11 @@ function estimateTiltAngles(src: HTMLCanvasElement): number[] {
       const mag = Math.hypot(gx, gy);
       if (mag < 18) continue;
       let deg = (Math.atan2(gy, gx) * 180) / Math.PI;
-      // Fold to [-45, 45)
       deg = ((((deg + 45) % 90) + 90) % 90) - 45;
       const idx = Math.floor(deg + 45) % 90;
       bins[idx] += mag;
     }
   }
-  // Smooth histogram and pick top peaks inside [-22°, +22°]
   const peaks: { deg: number; val: number }[] = [];
   for (let d = -22; d <= 22; d++) {
     const idx = d + 45;
@@ -739,10 +968,7 @@ function estimateTiltAngles(src: HTMLCanvasElement): number[] {
 }
 
 /** Detect an optionally non-square (foreshortened) lattice on a rotated grayscale canvas. */
-function detectRelaxedRect(
-  src: HTMLCanvasElement,
-  angleDeg: number,
-): BoardQuad | null {
+function detectRelaxedRect(src: HTMLCanvasElement, angleDeg: number): BoardQuad | null {
   const k = Math.min(1, 560 / Math.max(src.width, src.height));
   const W = Math.max(32, Math.round(src.width * k));
   const H = Math.max(32, Math.round(src.height * k));
@@ -761,7 +987,7 @@ function detectRelaxedRect(
   const minStep = Math.max(5, (Math.min(W, H) * 0.14) / 8);
   const maxStep = Math.min(W, H) / 8;
 
-  // Allow non-square step ratio (0.76..1.30) to handle curved-monitor horizontal foreshortening!
+  // Allow non-square step ratio (0.76..1.30) to handle curved-monitor foreshortening
   let bx = lattice(profile(g, W, H, 'x', 0, H, true), W, minStep, maxStep, -1, Infinity, 0.5, 1.0, 2);
   if (!bx) return null;
   const by = lattice(
@@ -789,7 +1015,6 @@ function detectRelaxedRect(
       2,
     ) || bx;
 
-  // Map 4 corners from rotated canvas back into original source image pixels
   const ca = Math.cos(rad);
   const sa = Math.sin(rad);
   const unrot = (rx: number, ry: number): Pt => {
@@ -817,32 +1042,42 @@ function detectRelaxedRect(
  * Full board detector supporting BOTH pixel-exact screenshots AND tilted/perspective/curved-monitor photos.
  */
 export function detectQuad(src: HTMLCanvasElement): BoardQuad | null {
-  // Fast path: exact axis-aligned screenshot detection
+  const buf = makeRgbBuf(src, 900);
+
+  // 1. Axis-aligned lattice proposal -> snap off-by-1/2 shifts -> check if flat exact screenshot OR needs corner/curve refinement!
   const axis = detect(src);
   if (axis) {
-    const qAxis = rectToQuad(axis);
-    if (isCheckerQuad(src, qAxis)) {
-      return qAxis;
+    const snapped = snapToExact8x8(buf, rectToQuad(axis));
+    const flatScore = boardFitScore(buf, snapped);
+    const refinedCorners = refineCorners(buf, snapped);
+    const refined = refineCurvature(src, refinedCorners, buf);
+    const refinedScore = boardFitScore(buf, refined);
+
+    // Keep exact flat axis-aligned box on clean digital screenshots unless trapezoid/curve clearly wins (+4%)
+    const chosen = refinedScore > flatScore * 1.04 ? refined : snapped;
+    const cm = checkerMetricsFast(buf, chosen);
+    if (cm.ok) {
+      return { ...chosen, score: Math.max(flatScore, refinedScore) };
     }
   }
 
-  // Fallback path: tilted / foreshortened / curved monitor phone photo
-  const buf = makeGrayBuf(src, 900);
+  // 2. Fallback path: multi-angle tilted / foreshortened / curved monitor phone photo
   const angles = estimateTiltAngles(src);
   let bestQuad: BoardQuad | null = null;
-  let bestMetric = -1;
+  let bestMetric = -1e9;
 
   for (const deg of angles) {
     const cand = detectRelaxedRect(src, deg);
     if (!cand) continue;
-    const refinedCorners = refineCorners(buf, cand);
+    const snapped = snapToExact8x8(buf, cand);
+    const refinedCorners = refineCorners(buf, snapped);
     const refined = refineCurvature(src, refinedCorners, buf);
-    const chk = checkerStats(src, refined);
-    if (!chk.ok) continue;
-    const metric = chk.agree * 100 + (refined.score || 0);
+    const cm = checkerMetricsFast(buf, refined);
+    if (!cm.ok) continue;
+    const metric = boardFitScore(buf, refined);
     if (metric > bestMetric) {
       bestMetric = metric;
-      bestQuad = refined;
+      bestQuad = { ...refined, score: metric };
     }
   }
 

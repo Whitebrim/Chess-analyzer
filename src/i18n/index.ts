@@ -117,6 +117,9 @@ export interface Translations {
     errNoMoves: string;
     errParse: string;
     errFile: string;
+    errTooLarge: string;
+    errBinaryFile: string;
+    redirectedImageToast: string;
     errMoveRead: string;
     errHeaderFen: string;
     accShort: string;
@@ -357,7 +360,10 @@ export const RU: Translations = {
     errNoMoves: 'В тексте не нашлось ходов партии',
     errParse: 'Не удалось разобрать текст',
     errFile: 'Не удалось прочитать файл',
-    errMoveRead: 'Не удалось прочитать ход',
+    errTooLarge: 'Файл слишком большой для PGN (максимум 2 МБ)',
+    errBinaryFile: 'Это бинарный файл, а не текстовый PGN',
+    redirectedImageToast: 'Выбрано изображение — открыл распознавание доски',
+    errMoveRead: 'Не удалось разобрать ход',
     errHeaderFen: 'Некорректный FEN в заголовке, использована начальная позиция',
     accShort: 'точность',
   },
@@ -597,6 +603,9 @@ export const EN: Translations = {
     errNoMoves: 'No chess moves found in the input',
     errParse: 'Could not parse the input',
     errFile: 'Failed to read file',
+    errTooLarge: 'File is too large for a PGN (max 2 MB)',
+    errBinaryFile: 'This is a binary file, not a plain-text PGN',
+    redirectedImageToast: 'Image selected — opened board recognizer',
     errMoveRead: 'Could not parse move',
     errHeaderFen: 'Invalid FEN header; using the starting position',
     accShort: 'accuracy',

@@ -765,8 +765,12 @@ export const useReviewStore = defineStore('review', () => {
     error?: string;
     multi?: { text: string; title: string; meta: string }[];
   } {
+    if ((text || '').length > 2 * 1024 * 1024) {
+      return { ok: false, error: t.value.games.errTooLarge };
+    }
     const src = (text || '').trim();
     if (!src) return { ok: false, error: t.value.games.errEmpty };
+    if (src.includes('\0')) return { ok: false, error: t.value.games.errBinaryFile };
     const games = looksLikeFen(src) ? [src] : splitPgnGames(src);
     if (games.length > 1) {
       const multi = games
