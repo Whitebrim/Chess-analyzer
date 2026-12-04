@@ -128,16 +128,93 @@ HIGHLIGHTS = [
     (205, 210, 106, 0.55),  # lichess olive-yellow
     (246, 205, 82, 0.52),   # warm amber
     (106, 176, 76, 0.45),   # green
+    (0, 212, 68, 0.72),     # bright neon chess.com puzzle green!
     (235, 97, 80, 0.48),    # red
     (82, 176, 220, 0.46),   # cyan
 ]
 
 ARROW_COLORS = [
-    (63, 154, 75, 165),
-    (229, 157, 40, 165),
-    (217, 65, 59, 165),
-    (74, 144, 217, 165),
+    (63, 154, 75, 205),     # best move green (app & chess.com)
+    (74, 168, 84, 215),     # vivid green
+    (229, 157, 40, 205),    # orange/amber user arrow
+    (217, 65, 59, 205),     # red threat/punishment arrow
+    (74, 144, 217, 205),    # blue arrow
+    (27, 166, 160, 205),    # teal idea arrow
+    (238, 196, 48, 205),    # yellow arrow
 ]
+
+
+def draw_chess_arrow_overlay(
+    bg: Image.Image,
+    pad: int,
+    sq: int,
+    rng: random.Random,
+    is_empty: bool,
+) -> Image.Image:
+    """Draw realistic chess analysis arrows (head+shaft, through-shaft, origin tail, or L-bend)."""
+    ov = Image.new('RGBA', bg.size, (0, 0, 0, 0))
+    od = ImageDraw.Draw(ov)
+    r, g, b, a0 = rng.choice(ARROW_COLORS)
+    col = (
+        int(np.clip(r + rng.randint(-18, 18), 0, 255)),
+        int(np.clip(g + rng.randint(-18, 18), 0, 255)),
+        int(np.clip(b + rng.randint(-18, 18), 0, 255)),
+        rng.randint(155, min(235, a0 + 25)),
+    )
+    cx = pad + sq * 0.5
+    cy = pad + sq * 0.5
+    # Pick cardinal or diagonal direction (exact chess move directions!)
+    ang = rng.choice([0, 45, 90, 135, 180, 225, 270, 315]) + rng.uniform(-6, 6)
+    rad = math.radians(ang)
+    ux, uy = math.cos(rad), math.sin(rad)
+    px, py = -uy, ux
+
+    shaft_w = max(6, int(round(sq * rng.uniform(0.13, 0.22))))
+    mode = rng.choices(
+        ['head', 'shaft', 'tail', 'knight'],
+        weights=[0.46, 0.30, 0.14, 0.10] if is_empty else [0.35, 0.28, 0.27, 0.10],
+    )[0]
+
+    if mode == 'head':
+        # Arrowhead terminating inside the center square (most common false-pawn trigger!)
+        tip_off = rng.uniform(-0.08, 0.22) * sq
+        tip_x = cx + ux * tip_off
+        tip_y = cy + uy * tip_off
+        head_len = sq * rng.uniform(0.32, 0.44)
+        head_hw = sq * rng.uniform(0.22, 0.30)
+        base_x = tip_x - ux * head_len
+        base_y = tip_y - uy * head_len
+        start_x = base_x - ux * sq * 1.4
+        start_y = base_y - uy * sq * 1.4
+        od.line([(start_x, start_y), (base_x, base_y)], fill=col, width=shaft_w)
+        poly = [
+            (tip_x, tip_y),
+            (base_x + px * head_hw, base_y + py * head_hw),
+            (base_x - px * head_hw, base_y - py * head_hw),
+        ]
+        od.polygon(poly, fill=col)
+    elif mode == 'shaft':
+        # Continuous shaft passing straight through the square
+        off = rng.uniform(-0.18, 0.18) * sq
+        p1 = (cx + px * off - ux * sq * 1.4, cy + py * off - uy * sq * 1.4)
+        p2 = (cx + px * off + ux * sq * 1.4, cy + py * off + uy * sq * 1.4)
+        od.line([p1, p2], fill=col, width=shaft_w)
+    elif mode == 'tail':
+        # Arrow starting from the center square (e.g. f2 -> f4 starting on f2 pawn)
+        p1 = (cx + ux * sq * rng.uniform(-0.05, 0.15), cy + uy * sq * rng.uniform(-0.05, 0.15))
+        p2 = (cx + ux * sq * 1.5, cy + uy * sq * 1.5)
+        od.line([p1, p2], fill=col, width=shaft_w)
+        rr = shaft_w // 2
+        od.ellipse([p1[0] - rr, p1[1] - rr, p1[0] + rr, p1[1] + rr], fill=col)
+    else:
+        # L-shaped knight arrow bend passing through center square
+        d1 = rng.choice([(1, 0), (-1, 0), (0, 1), (0, -1)])
+        d2 = (0, rng.choice([-1, 1])) if d1[0] != 0 else (rng.choice([-1, 1]), 0)
+        p1 = (cx + d1[0] * sq * 1.3, cy + d1[1] * sq * 1.3)
+        p2 = (cx + d2[0] * sq * 1.3, cy + d2[1] * sq * 1.3)
+        od.line([p1, (cx, cy), p2], fill=col, width=shaft_w, joint='curve')
+
+    return Image.alpha_composite(bg, ov)
 
 
 class PieceCNN2(nn.Module):
@@ -548,12 +625,24 @@ def render_tile(
         else:
             draw.rectangle([pad + sq, 0, canvas_sz - 1, canvas_sz - 1], fill=border_col)
 
-    # Optional subtle wood grain / surface texture (~18%)
-    if rng.random() < 0.18:
+    # Optional surface texture: wood grain OR mottled mossy/marble pattern (~26%)
+    tex_roll = rng.random()
+    if tex_roll < 0.14:
         grain_arr = np.asarray(bg, dtype=np.float32)
         wave = np.sin(np.linspace(0, rng.uniform(6, 22), canvas_sz))[None, :, None] * rng.uniform(3, 9)
         grain_arr[:, :, :3] = np.clip(grain_arr[:, :, :3] + wave, 0, 255)
         bg = Image.fromarray(grain_arr.astype(np.uint8), mode='RGBA')
+        draw = ImageDraw.Draw(bg)
+    elif tex_roll < 0.26:
+        # Textured stone/moss/marble patches (like Chess.com nature/bases/marble boards)
+        tex_arr = np.asarray(bg, dtype=np.float32)
+        np_rng = np.random.default_rng(rng.randint(0, 2**31 - 1))
+        low = np_rng.uniform(-1.0, 1.0, (12, 12)).astype(np.float32)
+        low_im = Image.fromarray(np.clip((low + 1.0) * 127.5, 0, 255).astype(np.uint8), mode='L')
+        patch = np.asarray(low_im.resize((canvas_sz, canvas_sz), Image.Resampling.BICUBIC), dtype=np.float32) / 127.5 - 1.0
+        amp = rng.uniform(7.0, 20.0)
+        tex_arr[:, :, :3] = np.clip(tex_arr[:, :, :3] + patch[:, :, None] * amp, 0, 255)
+        bg = Image.fromarray(tex_arr.astype(np.uint8), mode='RGBA')
         draw = ImageDraw.Draw(bg)
 
     # Optional last-move highlight on center square (~22%)
@@ -609,7 +698,7 @@ def render_tile(
         oy = pad + (sq - nh) // 2 + rng.randint(-4, 4)
         bg.alpha_composite(sp, (ox, oy))
 
-    # Optional UI overlays: legal move dot/ring (empty or occupied), analysis arrow, corner badge
+    # Optional UI overlays: legal move dot/ring, realistic chess arrows (with arrowheads!), corner badge
     if cls_idx == 0 and rng.random() < 0.09:
         ov = Image.new('RGBA', (canvas_sz, canvas_sz), (0, 0, 0, 0))
         od = ImageDraw.Draw(ov)
@@ -617,19 +706,13 @@ def render_tile(
         cx, cy = pad + sq // 2, pad + sq // 2
         od.ellipse([cx - r_dot, cy - r_dot, cx + r_dot, cy + r_dot], fill=(20, 25, 30, rng.randint(55, 110)))
         bg = Image.alpha_composite(bg, ov)
-    if rng.random() < 0.09:
+    if rng.random() < (0.18 if cls_idx == 0 else 0.11):
+        bg = draw_chess_arrow_overlay(bg, pad, sq, rng, is_empty=(cls_idx == 0))
+    if cls_idx > 0 and rng.random() < 0.08:
         ov = Image.new('RGBA', (canvas_sz, canvas_sz), (0, 0, 0, 0))
         od = ImageDraw.Draw(ov)
-        col = rng.choice(ARROW_COLORS)
-        p1 = (pad + rng.randint(-10, sq + 10), pad + rng.randint(-10, sq + 10))
-        p2 = (pad + rng.randint(6, sq - 6), pad + rng.randint(6, sq - 6))
-        od.line([p1, p2], fill=col, width=rng.randint(6, 11))
-        bg = Image.alpha_composite(bg, ov)
-    if cls_idx > 0 and rng.random() < 0.06:
-        ov = Image.new('RGBA', (canvas_sz, canvas_sz), (0, 0, 0, 0))
-        od = ImageDraw.Draw(ov)
-        r_b = rng.randint(6, 9)
-        bc = rng.choice([(103, 159, 56, 235), (207, 56, 50, 235), (27, 166, 160, 235), (227, 128, 36, 235)])
+        r_b = rng.randint(6, 10)
+        bc = rng.choice([(103, 159, 56, 240), (207, 56, 50, 240), (27, 166, 160, 240), (227, 128, 36, 240)])
         od.ellipse([pad + sq - 2 * r_b, pad, pad + sq, pad + 2 * r_b], fill=bc)
         bg = Image.alpha_composite(bg, ov)
 

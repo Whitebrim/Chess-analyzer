@@ -1048,14 +1048,15 @@ export function detectQuad(src: HTMLCanvasElement): BoardQuad | null {
   const axis = detect(src);
   if (axis) {
     const snapped = snapToExact8x8(buf, rectToQuad(axis));
+    const flatCm = checkerMetricsFast(buf, snapped);
     const flatScore = boardFitScore(buf, snapped);
     const refinedCorners = refineCorners(buf, snapped);
     const refined = refineCurvature(src, refinedCorners, buf);
     const refinedScore = boardFitScore(buf, refined);
 
-    // Keep exact flat axis-aligned box on clean digital screenshots unless trapezoid/curve clearly wins (+4%)
-    const chosen = refinedScore > flatScore * 1.04 ? refined : snapped;
-    const cm = checkerMetricsFast(buf, chosen);
+    // Keep exact flat axis-aligned box on clean digital screenshots unless trapezoid/curve clearly wins (+7%)
+    const chosen = !flatCm.ok || refinedScore > flatScore * 1.07 ? refined : snapped;
+    const cm = chosen === snapped ? flatCm : checkerMetricsFast(buf, chosen);
     if (cm.ok) {
       return { ...chosen, score: Math.max(flatScore, refinedScore) };
     }
