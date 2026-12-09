@@ -10,6 +10,7 @@ export interface Translations {
   };
   header: {
     gamesBtn: string;
+    lessonsBtn: string;
     settingsBtn: string;
     freeAnalysis: string;
     positionAnalysis: string;
@@ -228,6 +229,70 @@ export interface Translations {
     engineFallback: string;
     addedToMoves: string;
   };
+  lessons: {
+    title: string;
+    subtitle: string;
+    tabOpenings: string;
+    tabEndgames: string;
+    filterAll: string;
+    filterWhite: string;
+    filterBlack: string;
+    forWhite: string;
+    forBlack: string;
+    branchesCount: (n: number) => string;
+    masteredCount: (done: number, total: number) => string;
+    learnBtn: string;
+    sparringBtn: string;
+    demoBtn: string;
+    practiceBtn: string;
+    backToCatalog: string;
+    modeLearn: string;
+    modeDrill: string;
+    modeSparring: string;
+    modeDemo: string;
+    modePractice: string;
+    memoryRuleTitle: string;
+    decisionTreeTitle: string;
+    decisionTreeSub: string;
+    hiddenBranch: string;
+    sparringAlert: string;
+    branchProgress: (cur: number, total: number) => string;
+    moveProgress: (cur: number, total: number) => string;
+    streakLabel: (n: number) => string;
+    yourMovePlay: string;
+    opponentThinking: string;
+    trapTitle: string;
+    correctMove: string;
+    wrongMove: string;
+    hintBtn: string;
+    restartBtn: string;
+    undoBtn: string;
+    openAnalysisBtn: string;
+    branchDoneTitle: string;
+    sparringAllDoneTitle: string;
+    drillNowBtn: string;
+    sparringNowBtn: string;
+    nextBranchBtn: string;
+    repeatBtn: string;
+    algorithmTitle: string;
+    pitfallTitle: string;
+    demoStepLabel: (cur: number, total: number) => string;
+    demoStartPrompt: string;
+    tryPracticeBtn: string;
+    practicePosTitle: string;
+    mateInLabel: (n: number) => string;
+    movesMadeLabel: (n: number) => string;
+    engineThinking: string;
+    practiceWinTitle: string;
+    practiceWinDesc: (moves: number, par: number) => string;
+    practiceStalemateTitle: string;
+    practiceStalemateDesc: string;
+    practiceDrawTitle: string;
+    practiceDrawDesc: string;
+    practiceWarnLost: string;
+    nextPositionBtn: string;
+    nextLessonBtn: string;
+  };
   footer: string;
 }
 
@@ -240,7 +305,8 @@ export const RU: Translations = {
     analysis: 'Разбор',
   },
   header: {
-    gamesBtn: 'Партии',
+    gamesBtn: 'Разбор партий',
+    lessonsBtn: 'Уроки',
     settingsBtn: 'Настройки',
     freeAnalysis: 'Свободный анализ',
     positionAnalysis: 'Анализ позиции',
@@ -471,6 +537,70 @@ export const RU: Translations = {
     engineFallback: 'Полный движок не запустился на этом устройстве, работает облегчённый',
     addedToMoves: 'Линия добавлена в варианты',
   },
+  lessons: {
+    title: 'Интерактивные уроки',
+    subtitle: 'Учи дебюты по карте развилок с живым спаррингом и тренируй маты против Stockfish 19.',
+    tabOpenings: 'Дебюты',
+    tabEndgames: 'Эндшпили и маты',
+    filterAll: 'Все',
+    filterWhite: 'За белых',
+    filterBlack: 'За чёрных',
+    forWhite: 'Белыми',
+    forBlack: 'Чёрными',
+    branchesCount: (n) => `${n} ${n === 1 ? 'ветка' : n < 5 ? 'ветки' : 'веток'}`,
+    masteredCount: (done, total) => `${done} / ${total}`,
+    learnBtn: 'Изучать',
+    sparringBtn: 'Спарринг',
+    demoBtn: 'Схема',
+    practiceBtn: 'Практика',
+    backToCatalog: 'К урокам',
+    modeLearn: 'Объяснение',
+    modeDrill: 'Тренировка',
+    modeSparring: 'Спарринг',
+    modeDemo: 'Схема и демо',
+    modePractice: 'Практика',
+    memoryRuleTitle: 'Якорь памяти',
+    decisionTreeTitle: 'Карта веток: если соперник пошёл…',
+    decisionTreeSub: 'Выбери любую ветку или запусти «Спарринг», чтобы соперник сам выбирал развилки.',
+    hiddenBranch: 'Скрыто до развилки в спарринге',
+    sparringAlert: 'Развилка',
+    branchProgress: (cur, total) => `Ветка ${cur} из ${total}`,
+    moveProgress: (cur, total) => `Ход ${cur} / ${total}`,
+    streakLabel: (n) => `Серия: ${n}`,
+    yourMovePlay: 'Твой ход',
+    opponentThinking: 'Соперник отвечает…',
+    trapTitle: 'Осторожно, ловушка',
+    correctMove: 'Отлично!',
+    wrongMove: 'Попробуй другой ход',
+    hintBtn: 'Подсказка',
+    restartBtn: 'Заново',
+    undoBtn: 'Отменить ход',
+    openAnalysisBtn: 'В анализ',
+    branchDoneTitle: 'Ветка пройдена!',
+    sparringAllDoneTitle: 'Все ветки дебюта пройдены!',
+    drillNowBtn: 'Закрепить без подсказок',
+    sparringNowBtn: 'Спарринг по всем веткам',
+    nextBranchBtn: 'Следующая ветка',
+    repeatBtn: 'Повторить',
+    algorithmTitle: 'Алгоритм постановки мата',
+    pitfallTitle: 'Частая ошибка',
+    demoStepLabel: (cur, total) => `Шаг ${cur} / ${total}`,
+    demoStartPrompt: 'Нажми «Вперёд» или ▶, чтобы посмотреть пошаговый разбор алгоритма со стрелками.',
+    tryPracticeBtn: 'Попробовать против Stockfish',
+    practicePosTitle: 'Тренировочная позиция',
+    mateInLabel: (n) => `Мат в ${n}`,
+    movesMadeLabel: (n) => `Ходов: ${n}`,
+    engineThinking: 'Stockfish защищается…',
+    practiceWinTitle: 'Мат поставлен!',
+    practiceWinDesc: (moves, par) => `Выполнено за ${moves} ходов (ориентир на 3★ — до ${par}).`,
+    practiceStalemateTitle: 'Пат — ничья!',
+    practiceStalemateDesc: 'У короля соперника не осталось ходов, но шаха нет. Откати последний ход и оставь ему хотя бы 1 клетку!',
+    practiceDrawTitle: 'Ничья',
+    practiceDrawDesc: 'Позиция завершилась вничью (недостаточно материала или повторение). Попробуй откатить ход или начать заново.',
+    practiceWarnLost: 'Осторожно: перевес упущен или потеряна фигура — нажми «Отменить ход», чтобы попробовать иначе.',
+    nextPositionBtn: 'Следующая позиция',
+    nextLessonBtn: 'Следующий урок',
+  },
   footer: 'Анализ работает локально в браузере: Stockfish 19 (GPLv3), chess.js, дебюты Lichess (CC0), распознавание скриншотов на базе встроенной CNN.',
 };
 
@@ -483,7 +613,8 @@ export const EN: Translations = {
     analysis: 'Analysis',
   },
   header: {
-    gamesBtn: 'Games',
+    gamesBtn: 'Game Review',
+    lessonsBtn: 'Lessons',
     settingsBtn: 'Settings',
     freeAnalysis: 'Free Analysis',
     positionAnalysis: 'Position Analysis',
@@ -713,6 +844,70 @@ export const EN: Translations = {
     saveFailed: 'Failed to save game',
     engineFallback: 'Full engine failed on this device; running Lite instead',
     addedToMoves: 'Line added to moves',
+  },
+  lessons: {
+    title: 'Interactive Lessons',
+    subtitle: 'Master opening branch trees with live sparring and practice checkmates against Stockfish 19.',
+    tabOpenings: 'Openings',
+    tabEndgames: 'Endgames & Mates',
+    filterAll: 'All',
+    filterWhite: 'As White',
+    filterBlack: 'As Black',
+    forWhite: 'White',
+    forBlack: 'Black',
+    branchesCount: (n) => `${n} ${n === 1 ? 'branch' : 'branches'}`,
+    masteredCount: (done, total) => `${done} / ${total}`,
+    learnBtn: 'Learn',
+    sparringBtn: 'Sparring',
+    demoBtn: 'Guide',
+    practiceBtn: 'Practice',
+    backToCatalog: 'All Lessons',
+    modeLearn: 'Learn',
+    modeDrill: 'Drill',
+    modeSparring: 'Sparring',
+    modeDemo: 'Guide & Demo',
+    modePractice: 'Practice',
+    memoryRuleTitle: 'Memory Anchor',
+    decisionTreeTitle: 'Branch Map: If opponent plays…',
+    decisionTreeSub: 'Pick any branch to study, or run Sparring so the opponent mixes branches unpredictably.',
+    hiddenBranch: 'Hidden until the fork in Sparring',
+    sparringAlert: 'Branch',
+    branchProgress: (cur, total) => `Branch ${cur} of ${total}`,
+    moveProgress: (cur, total) => `Move ${cur} / ${total}`,
+    streakLabel: (n) => `Streak: ${n}`,
+    yourMovePlay: 'Your move',
+    opponentThinking: 'Opponent replying…',
+    trapTitle: 'Watch out — Trap',
+    correctMove: 'Spot on!',
+    wrongMove: 'Try another move',
+    hintBtn: 'Hint',
+    restartBtn: 'Restart',
+    undoBtn: 'Undo',
+    openAnalysisBtn: 'Analyze',
+    branchDoneTitle: 'Branch completed!',
+    sparringAllDoneTitle: 'All opening branches cleared!',
+    drillNowBtn: 'Drill without hints',
+    sparringNowBtn: 'Spar all branches',
+    nextBranchBtn: 'Next branch',
+    repeatBtn: 'Repeat',
+    algorithmTitle: 'Checkmate Algorithm',
+    pitfallTitle: 'Common Pitfall',
+    demoStepLabel: (cur, total) => `Step ${cur} / ${total}`,
+    demoStartPrompt: 'Press Next or ▶ to walk through the step-by-step technique with arrows.',
+    tryPracticeBtn: 'Practice vs Stockfish',
+    practicePosTitle: 'Practice Position',
+    mateInLabel: (n) => `Mate in ${n}`,
+    movesMadeLabel: (n) => `Moves: ${n}`,
+    engineThinking: 'Stockfish defending…',
+    practiceWinTitle: 'Checkmate!',
+    practiceWinDesc: (moves, par) => `Finished in ${moves} moves (3★ target: ≤ ${par}).`,
+    practiceStalemateTitle: 'Stalemate — Draw!',
+    practiceStalemateDesc: 'The opponent’s king has no legal moves and is not in check. Undo your last move and leave them at least 1 square!',
+    practiceDrawTitle: 'Draw',
+    practiceDrawDesc: 'The game ended in a draw (insufficient material or repetition). Undo or restart to try again.',
+    practiceWarnLost: 'Careful: the forced win slipped or material was lost — hit Undo to try another move.',
+    nextPositionBtn: 'Next position',
+    nextLessonBtn: 'Next lesson',
   },
   footer: 'Runs 100% locally in your browser: Stockfish 19 (GPLv3), chess.js, Lichess openings (CC0), and built-in CNN screenshot recognition.',
 };

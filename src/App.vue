@@ -1,20 +1,39 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted } from 'vue';
-import { FolderOpen, Settings, BarChart3, Swords } from 'lucide-vue-next';
+import { FolderOpen, GraduationCap, Settings, BarChart3, Swords } from 'lucide-vue-next';
 import { openingLabel } from './core/openings';
 import { playerName, START_FEN } from './core/utils';
 import { useReviewStore } from './stores/review';
+import { useLessonsStore } from './stores/lessons';
 import ChessBoard from './components/ChessBoard.vue';
 import EvalBar from './components/EvalBar.vue';
 import PlayerBar from './components/PlayerBar.vue';
 import ReviewTab from './components/ReviewTab.vue';
 import AnalysisTab from './components/AnalysisTab.vue';
 import NavBar from './components/NavBar.vue';
+import LessonsView from './components/LessonsView.vue';
 import GamesModal from './components/GamesModal.vue';
 import SettingsModal from './components/SettingsModal.vue';
 import PositionEditorModal from './components/PositionEditorModal.vue';
 
 const store = useReviewStore();
+const lessons = useLessonsStore();
+
+function onReviewBtnClick() {
+  if (lessons.appMode === 'lessons') {
+    lessons.exitLessons();
+  } else {
+    store.gamesModalOpen = true;
+  }
+}
+
+function onLessonsBtnClick() {
+  if (lessons.appMode === 'lessons') {
+    lessons.openCatalog();
+  } else {
+    lessons.appMode = 'lessons';
+  }
+}
 
 const topColor = computed(() => (store.flip ? 'w' : 'b'));
 const botColor = computed(() => (store.flip ? 'b' : 'w'));
@@ -93,6 +112,25 @@ function onKeyDown(e: KeyboardEvent) {
   const target = e.target as HTMLElement | null;
   if (target?.closest('input, textarea, select')) return;
 
+  if (lessons.appMode === 'lessons') {
+    if (lessons.activeView === 'endgame' && lessons.endgameMode === 'demo') {
+      if (e.key === 'ArrowRight') {
+        lessons.setDemoStep(lessons.demoIdx + 1);
+        e.preventDefault();
+      } else if (e.key === 'ArrowLeft') {
+        lessons.setDemoStep(lessons.demoIdx - 1);
+        e.preventDefault();
+      } else if (e.key === 'Home') {
+        lessons.setDemoStep(0);
+        e.preventDefault();
+      } else if (e.key === 'End' && lessons.currentEndgame) {
+        lessons.setDemoStep(lessons.currentEndgame.demoSteps.length);
+        e.preventDefault();
+      }
+    }
+    return;
+  }
+
   if (e.key === 'Escape' && store.playback) {
     store.stopPlayback();
     e.preventDefault();
@@ -165,23 +203,44 @@ onUnmounted(() => {
           <span class="font-display font-bold text-[14px] sm:text-[15px] tracking-tight shrink-0 text-[var(--accent)]">
             {{ store.t.appName }}
           </span>
-          <span class="hidden sm:inline text-[var(--line)]">|</span>
-          <div class="hidden sm:flex items-baseline gap-2 min-w-0">
-            <span class="font-semibold text-[13.5px] truncate">{{ headerTitle }}</span>
-            <span v-if="headerMeta" class="hidden xl:inline text-[12px] text-[var(--muted)] truncate">
-              · {{ headerMeta }}
-            </span>
-          </div>
+          <template v-if="lessons.appMode === 'review'">
+            <span class="hidden sm:inline text-[var(--line)]">|</span>
+            <div class="hidden sm:flex items-baseline gap-2 min-w-0">
+              <span class="font-semibold text-[13.5px] truncate">{{ headerTitle }}</span>
+              <span v-if="headerMeta" class="hidden xl:inline text-[12px] text-[var(--muted)] truncate">
+                · {{ headerMeta }}
+              </span>
+            </div>
+          </template>
         </div>
 
         <div class="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            class="px-3.5 py-1.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--on-accent)] font-semibold text-[13px] inline-flex items-center gap-1.5 transition"
-            @click="store.gamesModalOpen = true"
+            class="px-3 py-1.5 rounded-lg font-semibold text-[13px] inline-flex items-center gap-1.5 transition border"
+            :class="
+              lessons.appMode === 'review'
+                ? 'bg-[var(--accent)] hover:bg-[var(--accent-hover)] border-[var(--accent)] text-[var(--on-accent)]'
+                : 'bg-[var(--surface-2)] border-[var(--line)] hover:border-[var(--accent)] text-[var(--ink)]'
+            "
+            @click="onReviewBtnClick"
           >
             <FolderOpen class="w-4 h-4" />
             <span>{{ store.t.header.gamesBtn }}</span>
+          </button>
+
+          <button
+            type="button"
+            class="px-3 py-1.5 rounded-lg font-semibold text-[13px] inline-flex items-center gap-1.5 transition border"
+            :class="
+              lessons.appMode === 'lessons'
+                ? 'bg-[var(--accent)] hover:bg-[var(--accent-hover)] border-[var(--accent)] text-[var(--on-accent)]'
+                : 'bg-[var(--surface-2)] border-[var(--line)] hover:border-[var(--accent)] text-[var(--ink)]'
+            "
+            @click="onLessonsBtnClick"
+          >
+            <GraduationCap class="w-4 h-4" />
+            <span>{{ store.t.header.lessonsBtn }}</span>
           </button>
 
           <button
@@ -197,8 +256,14 @@ onUnmounted(() => {
       </div>
     </header>
 
+    <!-- Lessons Mode (Openings & Endgames Trainer) -->
+    <LessonsView v-if="lessons.appMode === 'lessons'" />
+
     <!-- Main 2-Column Stage sharing the exact same --stage-w width as the header -->
-    <main class="flex-1 lg:min-h-0 w-full max-w-[640px] lg:w-[var(--stage-w)] lg:max-w-none mx-auto px-3 sm:px-5 lg:px-0 pt-3 pb-[76px] lg:pb-4 flex flex-col lg:flex-row gap-4 lg:gap-[var(--stage-gap)] lg:overflow-hidden">
+    <main
+      v-else
+      class="flex-1 lg:min-h-0 w-full max-w-[640px] lg:w-[var(--stage-w)] lg:max-w-none mx-auto px-3 sm:px-5 lg:px-0 pt-3 pb-[76px] lg:pb-4 flex flex-col lg:flex-row gap-4 lg:gap-[var(--stage-gap)] lg:overflow-hidden"
+    >
       <!-- LEFT COLUMN: Board sized generously to viewport height -->
       <section
         class="w-full lg:w-[var(--board-col-w)] shrink-0 flex flex-col justify-center sticky top-0 z-20 lg:static bg-[var(--bg)] pb-2 lg:pb-0"
@@ -281,8 +346,11 @@ onUnmounted(() => {
       </aside>
     </main>
 
-    <!-- Mobile Fixed Bottom Nav -->
-    <div class="lg:hidden fixed left-0 right-0 bottom-0 z-30 bg-[var(--surface)] border-t border-[var(--line)] px-3 py-2">
+    <!-- Mobile Fixed Bottom Nav (Review mode only) -->
+    <div
+      v-if="lessons.appMode === 'review'"
+      class="lg:hidden fixed left-0 right-0 bottom-0 z-30 bg-[var(--surface)] border-t border-[var(--line)] px-3 py-2"
+    >
       <div class="max-w-[520px] mx-auto">
         <NavBar />
       </div>

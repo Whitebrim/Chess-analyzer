@@ -323,10 +323,43 @@ export const useReviewStore = defineStore('review', () => {
     pumpSched();
   }
 
+  let adhocResolvePending: ((lines: EngineLine[] | null) => void) | null = null;
+
   function runAdhocSearch(fen: string, depth: number, movetime: number, onDone: (lines: EngineLine[]) => void) {
+    if (adhocResolvePending) {
+      const prev = adhocResolvePending;
+      adhocResolvePending = null;
+      prev(null);
+    }
     schedAdhoc = { key: fenKey(fen), fen, kind: 'adhoc', depth, movetime, mpv: 1, onDone };
     if (schedRunning) schedRunning.cancel();
     pumpSched();
+  }
+
+  function searchAdhoc(fen: string, depth = 12, movetime = 650): Promise<EngineLine[] | null> {
+    if (!engine.ready) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      if (adhocResolvePending) {
+        const prev = adhocResolvePending;
+        adhocResolvePending = null;
+        prev(null);
+      }
+      adhocResolvePending = resolve;
+      schedAdhoc = {
+        key: fenKey(fen),
+        fen,
+        kind: 'adhoc',
+        depth,
+        movetime,
+        mpv: 1,
+        onDone: (lines) => {
+          if (adhocResolvePending === resolve) adhocResolvePending = null;
+          resolve(lines);
+        },
+      };
+      if (schedRunning) schedRunning.cancel();
+      pumpSched();
+    });
   }
 
   // Review computations
@@ -1631,5 +1664,6 @@ export const useReviewStore = defineStore('review', () => {
     refreshEngineCacheInfo,
     clearFullEngineCache,
     openEditorWithShot,
+    searchAdhoc,
   };
 });

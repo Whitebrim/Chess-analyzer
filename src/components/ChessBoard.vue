@@ -9,6 +9,31 @@ import MoveBadge from './MoveBadge.vue';
 const store = useReviewStore();
 const FILES = 'abcdefgh';
 
+export interface ExternalBoardArrow {
+  from: string;
+  to: string;
+  color: string;
+  opacity?: number;
+}
+
+export interface ExternalBoardHighlight {
+  sq: string;
+  kind: 'hint' | 'ok' | 'err' | 'target';
+}
+
+export interface ExternalBoardConfig {
+  fen: string;
+  flip: boolean;
+  lastSquares?: string[];
+  arrows?: ExternalBoardArrow[];
+  highlights?: ExternalBoardHighlight[];
+  interactive?: boolean;
+  allowedColor?: Color | null;
+}
+
+const props = defineProps<{ external?: ExternalBoardConfig }>();
+const emit = defineEmits<{ (e: 'move', mv: { from: string; to: string; promotion?: PieceType }): void }>();
+
 const boardEl = ref<HTMLElement | null>(null);
 
 interface VisualPiece {
@@ -55,7 +80,10 @@ const userHighlights = ref<Set<string>>(new Set());
 const userArrows = ref<{ from: string; to: string }[]>([]);
 const rmbDragStart = ref<string | null>(null);
 
+const boardFlip = computed(() => (props.external ? props.external.flip : store.flip));
+
 const activeFen = computed(() => {
+  if (props.external) return props.external.fen;
   void store.version;
   const pb = store.playback;
   if (pb) {
@@ -65,6 +93,7 @@ const activeFen = computed(() => {
 });
 
 const lastSquares = computed<string[]>(() => {
+  if (props.external) return props.external.lastSquares || [];
   void store.version;
   const pb = store.playback;
   if (pb) {
@@ -107,6 +136,18 @@ const checkSquare = computed<string | null>(() => {
 
 const legalByFrom = computed(() => {
   const map = new Map<string, Move[]>();
+  if (props.external) {
+    if (props.external.interactive === false) return map;
+    const c = chessInst.value;
+    if (!c || c.isGameOver()) return map;
+    if (props.external.allowedColor && c.turn() !== props.external.allowedColor) return map;
+    for (const m of c.moves({ verbose: true })) {
+      const arr = map.get(m.from) || [];
+      arr.push(m);
+      map.set(m.from, arr);
+    }
+    return map;
+  }
   if (store.playback) return map;
   const c = chessInst.value;
   if (!c || c.isGameOver()) return map;
@@ -271,26 +312,23 @@ watch(
   { immediate: true },
 );
 
-watch(
-  () => store.flip,
-  () => {
-    disableAllAnim.value = true;
-    nextTick(() => {
-      requestAnimationFrame(() => {
-        disableAllAnim.value = false;
-      });
+watch(boardFlip, () => {
+  disableAllAnim.value = true;
+  nextTick(() => {
+    requestAnimationFrame(() => {
+      disableAllAnim.value = false;
     });
-  },
-);
+  });
+});
 
 function xyOf(sq: string): [number, number] {
   const f = sq.charCodeAt(0) - 97;
   const r = +sq[1] - 1;
-  return store.flip ? [7 - f, r] : [f, 7 - r];
+  return boardFlip.value ? [7 - f, r] : [f, 7 - r];
 }
 
 function sqAt(x: number, y: number): string {
-  return store.flip ? FILES[7 - x] + (y + 1) : FILES[x] + (8 - y);
+  return boardFlip.value ? FILES[7 - x] + (y + 1) : FILES[x] + (8 - y);
 }
 
 function squareFromPoint(cx: number, cy: number): string | null {
@@ -303,6 +341,14 @@ function squareFromPoint(cx: number, cy: number): string | null {
   return sqAt(x, y);
 }
 
+const lessonHighlights = computed(() => {
+  const map = new Map<string, 'hint' | 'ok' | 'err' | 'target'>();
+  if (props.external?.highlights) {
+    for (const h of props.external.highlights) map.set(h.sq, h.kind);
+  }
+  return map;
+});
+
 const squares = computed(() => {
   const list: {
     sq: string;
@@ -313,6 +359,7 @@ const squares = computed(() => {
     isCheck: boolean;
     isSel: boolean;
     isUserHl: boolean;
+    lessonHl: 'hint' | 'ok' | 'err' | 'target' | null;
     isDot: boolean;
     isCap: boolean;
   }[] = [];
@@ -332,6 +379,7 @@ const squares = computed(() => {
         isCheck: checkSquare.value === sq,
         isSel: selectedSq.value === sq,
         isUserHl: userHighlights.value.has(sq),
+        lessonHl: lessonHighlights.value.get(sq) || null,
         isDot: !!destMv && !occ.has(sq) && !destMv.flags.includes('e'),
         isCap: !!destMv && (occ.has(sq) || destMv.flags.includes('e')),
       });
@@ -341,8 +389,17 @@ const squares = computed(() => {
 });
 
 const arrows = computed<ArrowSpec[]>(() => {
-  void store.version;
   const out: ArrowSpec[] = [];
+  if (props.external) {
+    for (const ea of props.external.arrows || []) {
+      out.push({ from: ea.from, to: ea.to, color: ea.color, opacity: ea.opacity ?? 0.85 });
+    }
+    for (const ua of userArrows.value) {
+      out.push({ from: ua.from, to: ua.to, color: 'var(--arrow-user)', opacity: 0.85 });
+    }
+    return out;
+  }
+  void store.version;
 
   const pb = store.playback;
   if (pb) {
@@ -409,6 +466,7 @@ function arrowGeometry(a: ArrowSpec) {
 }
 
 const badgePos = computed(() => {
+  if (props.external) return null;
   void store.version;
   if (store.playback) return null;
   const n = store.cur;
@@ -455,7 +513,11 @@ function attemptMove(from: string, to: string, draggedPieceId: number | null = n
   }
   selectedSq.value = null;
   if (draggedPieceId != null) skipNextDragPieceId = draggedPieceId;
-  store.makeBoardMove({ from, to });
+  if (props.external) {
+    emit('move', { from, to });
+  } else {
+    store.makeBoardMove({ from, to });
+  }
 }
 
 function pickPromotion(promo: PieceType | null) {
@@ -463,7 +525,11 @@ function pickPromotion(promo: PieceType | null) {
   promoState.value = null;
   selectedSq.value = null;
   if (ps && promo) {
-    store.makeBoardMove({ from: ps.from, to: ps.to, promotion: promo });
+    if (props.external) {
+      emit('move', { from: ps.from, to: ps.to, promotion: promo });
+    } else {
+      store.makeBoardMove({ from: ps.from, to: ps.to, promotion: promo });
+    }
   }
 }
 
@@ -497,7 +563,8 @@ function onPointerDown(e: PointerEvent) {
     userArrows.value = [];
   }
 
-  if (store.playback) return;
+  if (!props.external && store.playback) return;
+  if (props.external && props.external.interactive === false) return;
 
   if (selectedSq.value && selectedSq.value !== sq && selectedDests.value.has(sq)) {
     e.preventDefault();
@@ -611,6 +678,10 @@ function onPointerCancel(e: PointerEvent) {
           'is-check': s.isCheck,
           'is-sel': s.isSel,
           'is-user-hl': s.isUserHl,
+          'is-lesson-hint': s.lessonHl === 'hint',
+          'is-lesson-ok': s.lessonHl === 'ok',
+          'is-lesson-err': s.lessonHl === 'err',
+          'is-lesson-target': s.lessonHl === 'target',
           'is-dot': s.isDot,
           'is-cap': s.isCap,
         }"
